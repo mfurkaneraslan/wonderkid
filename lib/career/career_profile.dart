@@ -138,6 +138,77 @@ class CareerProfile {
     );
   }
 
+  CareerProfile withAge(int newAge) {
+    return CareerProfile(
+      name: name,
+      nationality: nationality,
+      shirtNumber: shirtNumber,
+      position: position,
+      avatarId: avatarId,
+      age: newAge,
+      overall: overall,
+      pace: pace,
+      shooting: shooting,
+      passing: passing,
+      dribbling: dribbling,
+      defending: defending,
+      physical: physical,
+      seed: seed,
+      overallProgress: overallProgress,
+    );
+  }
+
+  bool get isGoalkeeper => position == 'GK';
+
+  /// Kart ve antrenman ekranlarında kullanılan kısa stat etiketi. Kaleci
+  /// için aynı altı özellik kaleci terimleriyle adlandırılır.
+  static String shortLabel(String attribute, {bool goalkeeper = false}) {
+    if (goalkeeper) {
+      return switch (attribute) {
+        'pace' => 'REF',
+        'shooting' => 'VUR',
+        'passing' => 'PAS',
+        'dribbling' => 'TUT',
+        'defending' => 'POZ',
+        'physical' => 'UÇU',
+        _ => attribute,
+      };
+    }
+    return switch (attribute) {
+      'pace' => 'HIZ',
+      'shooting' => 'ŞUT',
+      'passing' => 'PAS',
+      'dribbling' => 'SÜR',
+      'defending' => 'SAV',
+      'physical' => 'FİZ',
+      _ => attribute,
+    };
+  }
+
+  /// Uzun etiket (antrenman kartları).
+  static String longLabel(String attribute, {bool goalkeeper = false}) {
+    if (goalkeeper) {
+      return switch (attribute) {
+        'pace' => 'Refleks',
+        'shooting' => 'Vuruş (Degaj)',
+        'passing' => 'Pas Dağıtımı',
+        'dribbling' => 'Top Tutma',
+        'defending' => 'Pozisyon Alma',
+        'physical' => 'Uçuş ve Fizik',
+        _ => attribute,
+      };
+    }
+    return switch (attribute) {
+      'pace' => 'Hız',
+      'shooting' => 'Şut',
+      'passing' => 'Pas',
+      'dribbling' => 'Top Sürme',
+      'defending' => 'Defans',
+      'physical' => 'Fizik',
+      _ => attribute,
+    };
+  }
+
   double attributeValue(String attribute) => switch (attribute) {
     'pace' => pace,
     'shooting' => shooting,

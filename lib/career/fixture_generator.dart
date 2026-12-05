@@ -44,10 +44,18 @@ class CareerFixtureGenerator {
   static const seasonYear = 2026;
   static final seasonStartDate = DateTime(2026, 8, 8);
 
+  static DateTime startDateFor(int season) => DateTime(2025 + season, 8, 8);
+
+  /// Kullanıcının sezon fikstürü.
+  ///
+  /// [scheduleVersion] 2 ise fikstür bütün ligin çift devreli round-robin
+  /// programından türetilir; 1 ise eski kayıtlar için önceki yöntem kullanılır.
   static CareerSeasonFixture generate({
     required CareerLeague league,
     required CareerClub club,
     required int seed,
+    int season = 1,
+    int scheduleVersion = 2,
   }) {
     final opponents = league.clubs
         .where((candidate) => candidate.id != club.id)
@@ -56,8 +64,54 @@ class CareerFixtureGenerator {
     if (opponents.isEmpty) {
       throw ArgumentError('Fikstür için ligde en az iki takım olmalı.');
     }
+    final startDate = startDateFor(season);
+    if (scheduleVersion == 1) {
+      return _legacy(opponents, league, club, seed, startDate, season);
+    }
 
-    final random = Random(seed ^ league.id ^ club.id);
+    final rounds = LeagueSchedule.rounds(
+      league: league,
+      seed: seed,
+      season: season,
+    );
+    final clubsById = {for (final item in league.clubs) item.id: item};
+    final matches = <CareerFixtureMatch>[];
+    for (var index = 0; index < rounds.length; index++) {
+      final pairing = rounds[index].firstWhere(
+        (pair) => pair.homeId == club.id || pair.awayId == club.id,
+      );
+      final isHome = pairing.homeId == club.id;
+      matches.add(
+        CareerFixtureMatch(
+          week: index + 1,
+          date: startDate.add(Duration(days: index * 7)),
+          opponent: clubsById[isHome ? pairing.awayId : pairing.homeId]!,
+          isHome: isHome,
+          half: index < rounds.length ~/ 2 ? 1 : 2,
+        ),
+      );
+    }
+    return CareerSeasonFixture(
+      seasonYear: startDate.year,
+      startDate: startDate,
+      matches: List.unmodifiable(matches),
+      firstHalfMatchCount: rounds.length ~/ 2,
+    );
+  }
+
+  static CareerSeasonFixture _legacy(
+    List<CareerClub> opponents,
+    CareerLeague league,
+    CareerClub club,
+    int seed,
+    DateTime startDate,
+    int season,
+  ) {
+    final random = Random(
+      season == 1
+          ? seed ^ league.id ^ club.id
+          : seed ^ league.id ^ club.id ^ season,
+    );
     opponents.shuffle(random);
     final startsAtHome = random.nextBool();
     final firstHalf = <CareerFixtureMatch>[];
@@ -67,7 +121,7 @@ class CareerFixtureGenerator {
       firstHalf.add(
         CareerFixtureMatch(
           week: index + 1,
-          date: seasonStartDate.add(Duration(days: index * 7)),
+          date: startDate.add(Duration(days: index * 7)),
           opponent: opponents[index],
           isHome: isHome,
           half: 1,
@@ -82,7 +136,7 @@ class CareerFixtureGenerator {
       secondHalf.add(
         CareerFixtureMatch(
           week: week,
-          date: seasonStartDate.add(Duration(days: (week - 1) * 7)),
+          date: startDate.add(Duration(days: (week - 1) * 7)),
           opponent: firstLeg.opponent,
           isHome: !firstLeg.isHome,
           half: 2,
@@ -91,10 +145,67 @@ class CareerFixtureGenerator {
     }
 
     return CareerSeasonFixture(
-      seasonYear: seasonYear,
-      startDate: seasonStartDate,
+      seasonYear: startDate.year,
+      startDate: startDate,
       matches: List.unmodifiable([...firstHalf, ...secondHalf]),
       firstHalfMatchCount: firstHalf.length,
     );
+  }
+}
+
+class LeaguePairing {
+  const LeaguePairing(this.homeId, this.awayId);
+
+  final int homeId;
+  final int awayId;
+}
+
+/// Bütün lig için çift devreli round-robin programı (çember yöntemi).
+/// İkinci devre, ilk devrenin aynı sırayla ev/deplasman değiştirilmiş halidir.
+class LeagueSchedule {
+  static final _cache = <String, List<List<LeaguePairing>>>{};
+
+  static List<List<LeaguePairing>> rounds({
+    required CareerLeague league,
+    required int seed,
+    int season = 1,
+  }) {
+    final key = '${league.id}|$seed|$season|${league.clubs.length}';
+    return _cache.putIfAbsent(key, () => _build(league, seed, season));
+  }
+
+  static List<List<LeaguePairing>> _build(
+    CareerLeague league,
+    int seed,
+    int season,
+  ) {
+    final ids = league.clubs.map((club) => club.id).toList()..sort();
+    final random = Random(seed ^ (league.id * 7919) ^ (season * 104729));
+    ids.shuffle(random);
+    final slots = <int?>[...ids];
+    if (slots.length.isOdd) slots.add(null);
+    final count = slots.length;
+    final firstHalf = <List<LeaguePairing>>[];
+    for (var round = 0; round < count - 1; round++) {
+      final pairs = <LeaguePairing>[];
+      for (var index = 0; index < count ~/ 2; index++) {
+        final a = slots[index];
+        final b = slots[count - 1 - index];
+        if (a == null || b == null) continue;
+        // Sabit takımın ev/deplasman sırası turdan tura değişir; diğer
+        // eşleşmelerde de tur ve sıra paritesine göre dönüşümlü olur.
+        final aHome = index == 0 ? round.isEven : (round + index).isOdd;
+        pairs.add(aHome ? LeaguePairing(a, b) : LeaguePairing(b, a));
+      }
+      firstHalf.add(pairs);
+      // Çember: ilk eleman sabit, diğerleri bir adım döner.
+      final last = slots.removeLast();
+      slots.insert(1, last);
+    }
+    final secondHalf = [
+      for (final round in firstHalf)
+        [for (final pair in round) LeaguePairing(pair.awayId, pair.homeId)],
+    ];
+    return List.unmodifiable([...firstHalf, ...secondHalf]);
   }
 }

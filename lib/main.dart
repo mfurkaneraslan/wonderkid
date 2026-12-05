@@ -3,8 +3,13 @@ import 'package:flutter/material.dart';
 import 'career/career_save_repository.dart';
 import 'career_dashboard_screen.dart';
 import 'create_career_screen.dart';
+import 'settings/app_settings.dart';
+import 'settings/settings_screen.dart';
+import 'widgets/wk_style.dart';
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  AppSettings.instance.load();
   runApp(const WonderkidApp());
 }
 
@@ -49,6 +54,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   SavedCareer? _savedCareer;
+  List<SavedCareer?> _slots = const [];
   late bool _loading;
 
   @override
@@ -61,42 +67,104 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _loadCareer() async {
     final career = await CareerSaveRepository.load();
+    final slots = await CareerSaveRepository.loadAll();
     if (!mounted) return;
     setState(() {
       _savedCareer = career;
+      _slots = slots;
       _loading = false;
     });
+  }
+
+  Future<void> _openCareer(SavedCareer career) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => CareerDashboardScreen.fromCareer(career),
+      ),
+    );
+    if (mounted) await _loadCareer();
   }
 
   void _continueCareer() {
     final career = _savedCareer;
     if (career == null) return;
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => CareerDashboardScreen(
-          profile: career.profile,
-          offer: career.offer,
-          currentWeek: career.currentWeek,
-          lastTrainingWeek: career.lastTrainingWeek,
-          lastTrainingAttribute: career.lastTrainingAttribute,
-          trainingsCompletedThisWeek: career.trainingsCompletedThisWeek,
-          shopState: career.shopState,
-          matchResults: career.matchResults,
+    _openCareer(career);
+  }
+
+  Future<void> _startNewCareer() async {
+    final empty = _slots.isEmpty
+        ? 0
+        : _slots.indexWhere((item) => item == null);
+    if (empty == -1) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            behavior: SnackBarBehavior.floating,
+            backgroundColor: Color(0xFF183A29),
+            content: Text(
+              'Üç kayıt slotu da dolu. Yeni kariyer için Ayarlar\'dan birini sil.',
+            ),
+          ),
+        );
+      return;
+    }
+    CareerSaveRepository.activeSlot = empty;
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => const CreateCareerScreen()));
+    if (mounted) await _loadCareer();
+  }
+
+  Future<void> _showSlots() async {
+    final picked = await showModalBottomSheet<int>(
+      context: context,
+      backgroundColor: const Color(0xFF0A2116),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          key: const Key('careerSlotsSheet'),
+          padding: const EdgeInsets.fromLTRB(18, 18, 18, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Kariyerler', style: WK.display(24)),
+              const SizedBox(height: 10),
+              for (var slot = 0; slot < _slots.length; slot++)
+                if (_slots[slot] != null)
+                  ListTile(
+                    key: Key('careerSlot_$slot'),
+                    contentPadding: EdgeInsets.zero,
+                    leading: WkClubCrest(clubId: _slots[slot]!.offer.club.id),
+                    title: Text(
+                      _slots[slot]!.profile.name,
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                    subtitle: Text(
+                      '${_slots[slot]!.offer.club.name} • ${_slots[slot]!.profile.overall} OVR • ${_slots[slot]!.seasonYear}',
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => Navigator.of(sheetContext).pop(slot),
+                  ),
+            ],
+          ),
         ),
       ),
     );
+    if (picked == null || !mounted) return;
+    final career = _slots[picked];
+    if (career == null) return;
+    CareerSaveRepository.activeSlot = picked;
+    await _openCareer(career);
   }
 
-  void _showComingSoon(BuildContext context, String feature) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: const Color(0xFF183A29),
-          content: Text('$feature yakında hazır olacak.'),
-        ),
-      );
+  Future<void> _openSettings() async {
+    await Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen()));
+    if (mounted) await _loadCareer();
   }
 
   @override
@@ -177,25 +245,30 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                         const SizedBox(height: 14),
                       ],
+                      if (!_loading &&
+                          _slots.where((item) => item != null).length > 1) ...[
+                        _MenuButton(
+                          label: 'KARİYERLER',
+                          icon: Icons.folder_open_rounded,
+                          onPressed: _showSlots,
+                        ),
+                        const SizedBox(height: 14),
+                      ],
                       _MenuButton(
                         label: 'YENİ KARİYER',
                         icon: Icons.add_rounded,
                         isPrimary: true,
-                        onPressed: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const CreateCareerScreen(),
-                          ),
-                        ),
+                        onPressed: _startNewCareer,
                       ),
                       const SizedBox(height: 14),
                       _MenuButton(
                         label: 'AYARLAR',
                         icon: Icons.tune_rounded,
-                        onPressed: () => _showComingSoon(context, 'Ayarlar'),
+                        onPressed: _openSettings,
                       ),
                       const SizedBox(height: 48),
                       Text(
-                        'v0.1.0',
+                        'v0.2.0',
                         style: TextStyle(
                           color: Colors.white.withValues(alpha: 0.28),
                           fontSize: 11,

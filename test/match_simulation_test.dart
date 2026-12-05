@@ -223,7 +223,7 @@ void main() {
     expect(find.text('YEDEK'), findsOneWidget);
     expect(find.textContaining('3. dakikada'), findsNothing);
     expect(find.textContaining('Maça yedek başlayacaksın'), findsOneWidget);
-    expect(find.text('0  -  0'), findsOneWidget);
+    expect(find.text('0 – 0'), findsOneWidget);
     expect(find.text('MAÇI BAŞLAT'), findsOneWidget);
     expect(audio.entrances, 1);
     expect(audio.kickoffs, 0);
@@ -246,7 +246,8 @@ void main() {
     for (var tick = 0; tick < 60; tick++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    expect(find.text('GOL • Furkan  •  Asist: Piatek'), findsOneWidget);
+    expect(find.text('GOL • Furkan'), findsOneWidget);
+    expect(find.text('Asist: Piatek'), findsOneWidget);
 
     for (var tick = 0; tick < 220; tick++) {
       await tester.pump(const Duration(milliseconds: 100));
@@ -261,6 +262,84 @@ void main() {
     expect(find.text('TOP KAYBI'), findsOneWidget);
     expect(find.byKey(const Key('continueAfterMatchButton')), findsOneWidget);
     expect(audio.goals, 1);
+    expect(audio.finishes, 1);
+  });
+
+  testWidgets('decision moments pause the match until a choice is made', (
+    tester,
+  ) async {
+    final audio = _FakeMatchAudioController();
+    final profile = CareerProfile.create(
+      name: 'Furkan',
+      nationality: 'Türkiye',
+      shirtNumber: 9,
+      position: 'ST',
+    );
+    const club = CareerClub(
+      id: 1,
+      name: 'Wonderkid FC',
+      rating: 73,
+      playerCount: 25,
+    );
+    const opponent = CareerClub(
+      id: 2,
+      name: 'Rakip FC',
+      rating: 71,
+      playerCount: 25,
+    );
+    final simulation = CareerMatchSimulation(
+      fixture: CareerFixtureMatch(
+        week: 2,
+        date: DateTime(2026, 8, 15),
+        opponent: opponent,
+        isHome: true,
+        half: 1,
+      ),
+      homeClub: club,
+      awayClub: opponent,
+      homeGoals: 0,
+      awayGoals: 0,
+      events: const [],
+      squadStatus: PlayerSquadStatus.starting,
+      entryMinute: 1,
+      exitMinute: 90,
+      playerGoals: 0,
+      playerAssists: 0,
+      playerShots: 0,
+      playerShotsOnTarget: 0,
+      playerTurnovers: 0,
+      playerRating: 6.6,
+      decisionMinutes: const [3],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MatchSimulationScreen(
+          profile: profile,
+          leagueName: 'Süper Lig',
+          simulation: simulation,
+          audioController: audio,
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const Key('matchPrimaryButton')));
+    for (var tick = 0; tick < 10; tick++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.byKey(const Key('decisionPanel')), findsOneWidget);
+    expect(find.text("3'"), findsOneWidget);
+    // Karar beklenirken maç saati ilerlemez.
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text("3'"), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('decision_pass')));
+    await tester.pump();
+    expect(find.byKey(const Key('decisionResult')), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 1700));
+    expect(find.byKey(const Key('decisionPanel')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('skipToEndButton')));
+    await tester.pump();
+    expect(find.byKey(const Key('matchPerformanceSummary')), findsOneWidget);
     expect(audio.finishes, 1);
   });
 }

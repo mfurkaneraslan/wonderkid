@@ -2,6 +2,7 @@ import 'dart:math';
 
 import '../data/football_repository.dart';
 import '../match/match_simulation.dart';
+import 'fixture_generator.dart';
 
 class CareerLeagueMatchResult {
   const CareerLeagueMatchResult({
@@ -60,6 +61,8 @@ class CareerLeagueSimulator {
     required CareerLeague league,
     required CareerMatchSimulation playerMatch,
     required int seed,
+    int season = 1,
+    int scheduleVersion = 2,
   }) {
     final week = playerMatch.fixture.week;
     final results = <CareerLeagueMatchResult>[
@@ -71,24 +74,53 @@ class CareerLeagueSimulator {
         awayGoals: playerMatch.awayGoals,
       ),
     ];
-    final remaining =
-        league.clubs
-            .where(
-              (club) =>
-                  club.id != playerMatch.homeClub.id &&
-                  club.id != playerMatch.awayClub.id,
-            )
-            .toList(growable: true)
-          ..sort((a, b) => a.id.compareTo(b.id));
-    final pairingRandom = Random(seed ^ league.id ^ (week * 7919));
-    remaining.shuffle(pairingRandom);
+    final clubsById = {for (final club in league.clubs) club.id: club};
+    final remaining = league.clubs
+        .where(
+          (club) =>
+              club.id != playerMatch.homeClub.id &&
+              club.id != playerMatch.awayClub.id,
+        )
+        .map((club) => club.id)
+        .toSet();
+    final seasonSeed = season == 1 ? seed : seed ^ (season * 104729);
+    final pairings = <(CareerClub, CareerClub)>[];
 
-    for (var index = 0; index + 1 < remaining.length; index += 2) {
-      final first = remaining[index];
-      final second = remaining[index + 1];
+    if (scheduleVersion >= 2) {
+      final rounds = LeagueSchedule.rounds(
+        league: league,
+        seed: seed,
+        season: season,
+      );
+      if (week >= 1 && week <= rounds.length) {
+        for (final pair in rounds[week - 1]) {
+          if (remaining.contains(pair.homeId) &&
+              remaining.contains(pair.awayId)) {
+            pairings.add((clubsById[pair.homeId]!, clubsById[pair.awayId]!));
+            remaining
+              ..remove(pair.homeId)
+              ..remove(pair.awayId);
+          }
+        }
+      }
+    }
+
+    // Programla eşleşmeyen takımlar (eski kayıtlar) rastgele eşlenir.
+    final leftovers =
+        remaining.map((id) => clubsById[id]!).toList(growable: true)
+          ..sort((a, b) => a.id.compareTo(b.id));
+    final pairingRandom = Random(seasonSeed ^ league.id ^ (week * 7919));
+    leftovers.shuffle(pairingRandom);
+    for (var index = 0; index + 1 < leftovers.length; index += 2) {
+      final first = leftovers[index];
+      final second = leftovers[index + 1];
       final home = pairingRandom.nextBool() ? first : second;
       final away = home.id == first.id ? second : first;
-      final scoreRandom = Random(seed ^ week ^ home.id ^ (away.id * 31));
+      pairings.add((home, away));
+    }
+
+    for (final (home, away) in pairings) {
+      final scoreRandom = Random(seasonSeed ^ week ^ home.id ^ (away.id * 31));
       final ratingDifference = (home.rating + 2) - away.rating;
       results.add(
         CareerLeagueMatchResult(

@@ -60,12 +60,19 @@ class _ClubOffersScreenState extends State<ClubOffersScreen> {
       ),
     );
     if (accepted != true || !mounted) return;
-    await CareerSaveRepository.save(profile: widget.profile, offer: offer);
+    final career = SavedCareer(
+      profile: widget.profile,
+      offer: offer,
+      seasonGoal: SeasonGoal.forPosition(
+        widget.profile.position,
+        widget.profile.overall,
+      ),
+    );
+    await CareerSaveRepository.saveCareer(career);
     if (!mounted) return;
     await Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute<void>(
-        builder: (_) =>
-            CareerDashboardScreen(profile: widget.profile, offer: offer),
+        builder: (_) => CareerDashboardScreen.fromCareer(career),
       ),
       (_) => false,
     );

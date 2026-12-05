@@ -61,6 +61,8 @@ class CareerMatchSimulation {
     required this.playerShotsOnTarget,
     required this.playerTurnovers,
     required this.playerRating,
+    this.decisionMinutes = const <int>[],
+    this.playerSaves = 0,
   });
 
   final CareerFixtureMatch fixture;
@@ -79,6 +81,58 @@ class CareerMatchSimulation {
   final int playerTurnovers;
   final double? playerRating;
 
+  /// Oyuncunun sahadayken karar vereceği dakikalar.
+  final List<int> decisionMinutes;
+
+  /// Kaleci için kurtarış sayısı.
+  final int playerSaves;
+
+  bool get userIsHome => fixture.isHome;
+  int get userGoals => fixture.isHome ? homeGoals : awayGoals;
+  int get opponentGoals => fixture.isHome ? awayGoals : homeGoals;
+  bool get userWon => userGoals > opponentGoals;
+  bool get isDraw => userGoals == opponentGoals;
+
+  bool isPlayerOnPitch(int minute) =>
+      entryMinute != null &&
+      exitMinute != null &&
+      minute >= entryMinute! &&
+      minute <= exitMinute!;
+
+  CareerMatchSimulation copyWith({
+    int? homeGoals,
+    int? awayGoals,
+    List<CareerMatchEvent>? events,
+    int? playerGoals,
+    int? playerAssists,
+    int? playerShots,
+    int? playerShotsOnTarget,
+    int? playerTurnovers,
+    double? playerRating,
+    List<int>? decisionMinutes,
+    int? playerSaves,
+  }) {
+    return CareerMatchSimulation(
+      fixture: fixture,
+      homeClub: homeClub,
+      awayClub: awayClub,
+      homeGoals: homeGoals ?? this.homeGoals,
+      awayGoals: awayGoals ?? this.awayGoals,
+      events: events ?? this.events,
+      squadStatus: squadStatus,
+      entryMinute: entryMinute,
+      exitMinute: exitMinute,
+      playerGoals: playerGoals ?? this.playerGoals,
+      playerAssists: playerAssists ?? this.playerAssists,
+      playerShots: playerShots ?? this.playerShots,
+      playerShotsOnTarget: playerShotsOnTarget ?? this.playerShotsOnTarget,
+      playerTurnovers: playerTurnovers ?? this.playerTurnovers,
+      playerRating: playerRating ?? this.playerRating,
+      decisionMinutes: decisionMinutes ?? this.decisionMinutes,
+      playerSaves: playerSaves ?? this.playerSaves,
+    );
+  }
+
   int get minutesPlayed {
     if (entryMinute == null || exitMinute == null) return 0;
     return max(0, exitMinute! - entryMinute! + 1);
@@ -92,9 +146,14 @@ class CareerMatchEngine {
     required CareerFixtureMatch fixture,
     required List<CareerPlayer> userClubPlayers,
     required List<CareerPlayer> opponentPlayers,
+    double form = 6.5,
+    int season = 1,
   }) {
-    final random = Random(profile.seed ^ fixture.week ^ offer.club.id);
-    final squadStatus = _selectSquadStatus(profile, offer, random);
+    final baseSeed = season == 1
+        ? profile.seed ^ fixture.week ^ offer.club.id
+        : profile.seed ^ fixture.week ^ offer.club.id ^ (season * 104729);
+    final random = Random(baseSeed);
+    final squadStatus = _selectSquadStatus(profile, offer, random, form);
     final entryMinute = switch (squadStatus) {
       PlayerSquadStatus.starting => 1,
       PlayerSquadStatus.substitute => 55 + random.nextInt(21),
@@ -110,8 +169,26 @@ class CareerMatchEngine {
     final homeClub = fixture.isHome ? offer.club : fixture.opponent;
     final awayClub = fixture.isHome ? fixture.opponent : offer.club;
     final ratingDiff = (homeClub.rating + 2.0) - awayClub.rating.toDouble();
-    final homeGoals = _generateGoals(random, 1.35 + ratingDiff / 13);
-    final awayGoals = _generateGoals(random, 1.15 - ratingDiff / 13);
+    final minutesShare = entryMinute == null || exitMinute == null
+        ? 0.0
+        : (exitMinute - entryMinute + 1) / 90;
+    final impact = playerImpact(
+      profile: profile,
+      clubRating: offer.club.rating,
+      minutesShare: minutesShare,
+    );
+    final homeGoals = _generateGoals(
+      random,
+      1.35 +
+          ratingDiff / 13 +
+          (fixture.isHome ? impact.attack : -impact.defence),
+    );
+    final awayGoals = _generateGoals(
+      random,
+      1.15 -
+          ratingDiff / 13 +
+          (fixture.isHome ? -impact.defence : impact.attack),
+    );
     final events = <CareerMatchEvent>[];
     final occupiedMinutes = <int>{};
 
@@ -299,6 +376,38 @@ class CareerMatchEngine {
               .clamp(4.5, 10.0)
               .toDouble();
 
+    // Ek rastgelelikler mevcut sonuçları değiştirmemek için en sonda üretilir.
+    final playerSaves = profile.position == 'GK' && minutesPlayed > 0
+        ? (opponentGoals * 1.4 +
+                  2 +
+                  random.nextDouble() * 2.5 * (profile.defending / 70))
+              .round()
+        : 0;
+    final decisionMinutes = <int>[];
+    if (entryMinute != null && exitMinute != null) {
+      final decisionRandom = Random(baseSeed ^ 0x5bd1e995);
+      final firstMinute = max(5, entryMinute + 2);
+      final lastMinute = min(87, exitMinute - 1);
+      final count = minutesPlayed >= 45 ? 2 : 1;
+      for (
+        var attempt = 0;
+        attempt < 40 &&
+            decisionMinutes.length < count &&
+            lastMinute > firstMinute;
+        attempt++
+      ) {
+        final candidate =
+            firstMinute + decisionRandom.nextInt(lastMinute - firstMinute + 1);
+        if (occupiedMinutes.contains(candidate) ||
+            occupiedMinutes.contains(candidate + 1) ||
+            decisionMinutes.any((minute) => (minute - candidate).abs() < 12)) {
+          continue;
+        }
+        decisionMinutes.add(candidate);
+      }
+      decisionMinutes.sort();
+    }
+
     return CareerMatchSimulation(
       fixture: fixture,
       homeClub: homeClub,
@@ -315,16 +424,112 @@ class CareerMatchEngine {
       playerShotsOnTarget: playerShotsOnTarget,
       playerTurnovers: playerTurnovers,
       playerRating: rating,
+      decisionMinutes: List.unmodifiable(decisionMinutes),
+      playerSaves: playerSaves,
     );
+  }
+
+  /// İlk 11 şansı: OVR farkı ve form (son 5 maç ortalaması) belirler.
+  static double startingChance({
+    required CareerProfile profile,
+    required ClubOffer offer,
+    double form = 6.5,
+  }) {
+    final difference = profile.overall - offer.strongestCompetitorOverall;
+    return (0.50 + difference * 0.04 + (form - 6.5) * 0.10)
+        .clamp(0.12, 0.90)
+        .toDouble();
+  }
+
+  /// Oyuncunun takımın gol beklentisine katkısı. Kulüp ratinginin üstündeki
+  /// her OVR puanı küçük bir katkı verir; hücum/savunma payı pozisyona göre.
+  static ({double attack, double defence}) playerImpact({
+    required CareerProfile profile,
+    required int clubRating,
+    required double minutesShare,
+  }) {
+    final total = ((profile.overall - clubRating) * 0.025 * minutesShare).clamp(
+      -0.2,
+      0.5,
+    );
+    final attackShare = switch (profile.position) {
+      'ST' || 'LW' || 'RW' || 'CAM' => 0.8,
+      'CM' || 'LM' || 'RM' => 0.55,
+      'CDM' => 0.35,
+      'LB' || 'RB' => 0.3,
+      'CB' => 0.15,
+      _ => 0.0,
+    };
+    return (attack: total * attackShare, defence: total * (1 - attackShare));
+  }
+
+  /// Takımın galibiyet / beraberlik / mağlubiyet olasılıkları (kullanıcı
+  /// açısından), maç motorundaki gol modeliyle birebir aynı hesapla.
+  static ({double win, double draw, double loss}) outcomeOdds({
+    required CareerClub userClub,
+    required CareerClub opponent,
+    required bool isHome,
+    double userAttackBonus = 0,
+    double userDefenceBonus = 0,
+  }) {
+    final home = isHome ? userClub : opponent;
+    final away = isHome ? opponent : userClub;
+    final diff = (home.rating + 2.0) - away.rating;
+    final homeExp =
+        1.35 + diff / 13 + (isHome ? userAttackBonus : -userDefenceBonus);
+    final awayExp =
+        1.15 - diff / 13 + (isHome ? -userDefenceBonus : userAttackBonus);
+    final homeDist = _goalDistribution(homeExp);
+    final awayDist = _goalDistribution(awayExp);
+    var homeWin = 0.0, draw = 0.0, awayWin = 0.0;
+    for (var h = 0; h < homeDist.length; h++) {
+      for (var a = 0; a < awayDist.length; a++) {
+        final p = homeDist[h] * awayDist[a];
+        if (h > a) {
+          homeWin += p;
+        } else if (h == a) {
+          draw += p;
+        } else {
+          awayWin += p;
+        }
+      }
+    }
+    return isHome
+        ? (win: homeWin, draw: draw, loss: awayWin)
+        : (win: awayWin, draw: draw, loss: homeWin);
+  }
+
+  static List<double> _goalDistribution(double expectation) {
+    final p = expectation.clamp(0.25, 3.4) / 6;
+    double choose(int n, int k) {
+      var result = 1.0;
+      for (var i = 1; i <= k; i++) {
+        result = result * (n - k + i) / i;
+      }
+      return result;
+    }
+
+    final dist = [
+      for (var k = 0; k <= 6; k++)
+        choose(6, k) * pow(p, k).toDouble() * pow(1 - p, 6 - k).toDouble(),
+    ];
+    // Skor 5 ile sınırlı: 6 gol 5 sayılır.
+    dist[5] += dist[6];
+    return dist.sublist(0, 6);
   }
 
   static PlayerSquadStatus _selectSquadStatus(
     CareerProfile profile,
     ClubOffer offer,
     Random random,
+    double form,
   ) {
     final difference = profile.overall - offer.strongestCompetitorOverall;
-    final startingChance = (0.50 + difference * 0.04).clamp(0.12, 0.86);
+    final startingChance = CareerMatchEngine.startingChance(
+      profile: profile,
+      offer: offer,
+      form: form,
+    );
     final roll = random.nextDouble();
     if (roll < startingChance) return PlayerSquadStatus.starting;
     final benchChance = (0.78 + difference * 0.018).clamp(0.48, 0.84);
@@ -439,5 +644,277 @@ class CareerMatchEngine {
         (CareerMatchEventType.pass, '$name hücumun yönünü değiştirdi.'),
       ],
     };
+  }
+}
+
+enum MatchDecisionChoice {
+  shoot,
+  pass,
+  dribble,
+  diveLeft,
+  stayCentre,
+  diveRight,
+}
+
+extension MatchDecisionChoiceLabel on MatchDecisionChoice {
+  String get label => switch (this) {
+    MatchDecisionChoice.shoot => 'Şut çek',
+    MatchDecisionChoice.pass => 'Pas ver',
+    MatchDecisionChoice.dribble => 'Çalım at',
+    MatchDecisionChoice.diveLeft => 'Sola uç',
+    MatchDecisionChoice.stayCentre => 'Ortada kal',
+    MatchDecisionChoice.diveRight => 'Sağa uç',
+  };
+}
+
+class MatchDecisionResult {
+  const MatchDecisionResult({
+    required this.choice,
+    required this.success,
+    required this.description,
+    this.userGoal = false,
+    this.userAssist = false,
+    this.teamGoal = false,
+    this.opponentGoal = false,
+    this.ratingDelta = 0,
+    this.shot = false,
+    this.turnover = false,
+    this.save = false,
+  });
+
+  final MatchDecisionChoice choice;
+  final bool success;
+  final String description;
+  final bool userGoal;
+  final bool userAssist;
+  final bool teamGoal;
+  final bool opponentGoal;
+  final double ratingDelta;
+  final bool shot;
+  final bool turnover;
+  final bool save;
+}
+
+/// Maç içi karar anları. Sonuç kariyer seed'i, dakika ve seçimle
+/// deterministik üretilir; aynı seçim aynı sonucu verir.
+class MatchDecisionEngine {
+  static bool isGoalkeeper(CareerProfile profile) => profile.position == 'GK';
+
+  static List<MatchDecisionChoice> choicesFor(CareerProfile profile) =>
+      isGoalkeeper(profile)
+      ? const [
+          MatchDecisionChoice.diveLeft,
+          MatchDecisionChoice.stayCentre,
+          MatchDecisionChoice.diveRight,
+        ]
+      : const [
+          MatchDecisionChoice.shoot,
+          MatchDecisionChoice.pass,
+          MatchDecisionChoice.dribble,
+        ];
+
+  static String prompt(CareerProfile profile) => isGoalkeeper(profile)
+      ? 'Rakip forvet karşı karşıya! Ne yapacaksın?'
+      : 'Top ayağında, ceza sahasına yakınsın. Ne yapacaksın?';
+
+  static MatchDecisionResult resolve({
+    required CareerProfile profile,
+    required CareerMatchSimulation simulation,
+    required int minute,
+    required MatchDecisionChoice choice,
+    required String teammate,
+  }) {
+    final random = Random(
+      profile.seed ^
+          (simulation.fixture.week * 977) ^
+          (minute * 131) ^
+          choice.index,
+    );
+    final opponent = simulation.fixture.opponent.rating;
+    final difficulty = (opponent - 72) * 0.012;
+    final name = profile.name;
+    switch (choice) {
+      case MatchDecisionChoice.shoot:
+        final chance = (0.18 + (profile.shooting - 60) / 100 - difficulty)
+            .clamp(0.08, 0.6);
+        if (random.nextDouble() < chance) {
+          return MatchDecisionResult(
+            choice: choice,
+            success: true,
+            userGoal: true,
+            teamGoal: true,
+            shot: true,
+            description: '$name sert vurdu ve ağları havalandırdı!',
+          );
+        }
+        return MatchDecisionResult(
+          choice: choice,
+          success: false,
+          shot: true,
+          ratingDelta: -0.05,
+          description: '$name vurdu, kaleci son anda çeldi.',
+        );
+      case MatchDecisionChoice.pass:
+        final chance = (0.55 + (profile.passing - 60) / 90 - difficulty).clamp(
+          0.25,
+          0.9,
+        );
+        if (random.nextDouble() < chance) {
+          final converted = random.nextDouble() < 0.4;
+          return MatchDecisionResult(
+            choice: choice,
+            success: true,
+            userAssist: converted,
+            teamGoal: converted,
+            ratingDelta: converted ? 0 : 0.15,
+            description: converted
+                ? '$name harika bir pas çıkardı, $teammate golü attı!'
+                : '$name kilit pası verdi, $teammate son anda kaçırdı.',
+          );
+        }
+        return MatchDecisionResult(
+          choice: choice,
+          success: false,
+          turnover: true,
+          ratingDelta: -0.15,
+          description: '$name pas atmak istedi ama rakip araya girdi.',
+        );
+      case MatchDecisionChoice.dribble:
+        final chance = (0.5 + (profile.dribbling - 60) / 80 - difficulty).clamp(
+          0.2,
+          0.88,
+        );
+        if (random.nextDouble() < chance) {
+          final penalty = random.nextDouble() < 0.18;
+          return MatchDecisionResult(
+            choice: choice,
+            success: true,
+            userGoal: penalty,
+            teamGoal: penalty,
+            shot: penalty,
+            ratingDelta: penalty ? 0.1 : 0.35,
+            description: penalty
+                ? '$name iki kişiyi geçti, penaltı kazandı ve golü attı!'
+                : '$name rakibini çalımla geçti, tribünler ayakta!',
+          );
+        }
+        return MatchDecisionResult(
+          choice: choice,
+          success: false,
+          turnover: true,
+          ratingDelta: -0.2,
+          description: '$name çalım denedi ama topu kaptırdı.',
+        );
+      case MatchDecisionChoice.diveLeft:
+      case MatchDecisionChoice.stayCentre:
+      case MatchDecisionChoice.diveRight:
+        final shotDirection = random.nextInt(3);
+        final guessed = shotDirection == choice.index - 3;
+        final reflex =
+            (profile.pace - 50) / 200 + (profile.defending - 60) / 200;
+        final saveChance = guessed ? 0.85 : (0.2 + reflex).clamp(0.1, 0.45);
+        if (random.nextDouble() < saveChance) {
+          return MatchDecisionResult(
+            choice: choice,
+            success: true,
+            save: true,
+            ratingDelta: 0.5,
+            description: '$name müthiş bir kurtarış yaptı!',
+          );
+        }
+        final scored = random.nextDouble() < 0.6;
+        return MatchDecisionResult(
+          choice: choice,
+          success: false,
+          opponentGoal: scored,
+          ratingDelta: scored ? -0.3 : 0,
+          description: scored
+              ? 'Rakip forvet $name\'ı ters köşeye yatırdı. Gol.'
+              : 'Şut direkten döndü, $name şanslıydı.',
+        );
+    }
+  }
+
+  /// Karar sonucunu maça işler: skor, olaylar ve oyuncu istatistikleri.
+  static CareerMatchSimulation apply({
+    required CareerMatchSimulation simulation,
+    required CareerProfile profile,
+    required int minute,
+    required MatchDecisionResult result,
+    required String teammate,
+    required String opponentScorer,
+  }) {
+    final userHome = simulation.fixture.isHome;
+    final events = [...simulation.events];
+    var homeGoals = simulation.homeGoals;
+    var awayGoals = simulation.awayGoals;
+    final eventMinute = minute + 1;
+    if (result.teamGoal) {
+      if (userHome) {
+        homeGoals++;
+      } else {
+        awayGoals++;
+      }
+      events.add(
+        CareerMatchEvent(
+          minute: eventMinute,
+          isHomeGoal: userHome,
+          scorer: result.userGoal ? profile.name : teammate,
+          assist: result.userAssist
+              ? profile.name
+              : result.userGoal
+              ? teammate
+              : null,
+        ),
+      );
+    } else if (result.opponentGoal) {
+      if (userHome) {
+        awayGoals++;
+      } else {
+        homeGoals++;
+      }
+      events.add(
+        CareerMatchEvent(
+          minute: eventMinute,
+          isHomeGoal: !userHome,
+          scorer: opponentScorer,
+        ),
+      );
+    } else {
+      events.add(
+        CareerMatchEvent.action(
+          minute: eventMinute,
+          type: result.save
+              ? CareerMatchEventType.defending
+              : result.turnover
+              ? CareerMatchEventType.turnover
+              : result.shot
+              ? CareerMatchEventType.shot
+              : CareerMatchEventType.dribble,
+          description: result.description,
+        ),
+      );
+    }
+    events.sort((a, b) => a.minute.compareTo(b.minute));
+    final ratingDelta =
+        result.ratingDelta +
+        (result.userGoal ? 1.05 : 0) +
+        (result.userAssist ? 0.65 : 0);
+    final rating = simulation.playerRating == null
+        ? null
+        : (simulation.playerRating! + ratingDelta).clamp(4.5, 10.0).toDouble();
+    return simulation.copyWith(
+      homeGoals: homeGoals,
+      awayGoals: awayGoals,
+      events: List.unmodifiable(events),
+      playerGoals: simulation.playerGoals + (result.userGoal ? 1 : 0),
+      playerAssists: simulation.playerAssists + (result.userAssist ? 1 : 0),
+      playerShots: simulation.playerShots + (result.shot ? 1 : 0),
+      playerShotsOnTarget:
+          simulation.playerShotsOnTarget + (result.shot ? 1 : 0),
+      playerTurnovers: simulation.playerTurnovers + (result.turnover ? 1 : 0),
+      playerSaves: simulation.playerSaves + (result.save ? 1 : 0),
+      playerRating: rating,
+    );
   }
 }

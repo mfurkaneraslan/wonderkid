@@ -3,9 +3,17 @@ import 'package:flutter/material.dart';
 import '../career/career_profile.dart';
 
 class FcPlayerCard extends StatelessWidget {
-  const FcPlayerCard({super.key, required this.profile});
+  const FcPlayerCard({
+    super.key,
+    required this.profile,
+    this.backdrop = const Color(0xFF071A12),
+  });
 
   final CareerProfile profile;
+
+  /// Kart görselinin siyah zemini bu renge eritilir; kartın üstünde durduğu
+  /// yüzeyin rengiyle aynı olmalı.
+  final Color backdrop;
 
   @override
   Widget build(BuildContext context) {
@@ -24,10 +32,7 @@ class FcPlayerCard extends StatelessWidget {
             fit: StackFit.expand,
             children: [
               ColorFiltered(
-                colorFilter: const ColorFilter.mode(
-                  Color(0xFF071A12),
-                  BlendMode.lighten,
-                ),
+                colorFilter: ColorFilter.mode(backdrop, BlendMode.lighten),
                 child: Image.asset(
                   profile.avatarAssetPath,
                   fit: BoxFit.contain,
@@ -108,9 +113,27 @@ class FcPlayerCard extends StatelessWidget {
                           Expanded(
                             child: _StatColumn(
                               stats: [
-                                _CardStat('HIZ', profile.pace),
-                                _CardStat('ŞUT', profile.shooting),
-                                _CardStat('PAS', profile.passing),
+                                _CardStat(
+                                  CareerProfile.shortLabel(
+                                    'pace',
+                                    goalkeeper: profile.isGoalkeeper,
+                                  ),
+                                  profile.pace,
+                                ),
+                                _CardStat(
+                                  CareerProfile.shortLabel(
+                                    'shooting',
+                                    goalkeeper: profile.isGoalkeeper,
+                                  ),
+                                  profile.shooting,
+                                ),
+                                _CardStat(
+                                  CareerProfile.shortLabel(
+                                    'passing',
+                                    goalkeeper: profile.isGoalkeeper,
+                                  ),
+                                  profile.passing,
+                                ),
                               ],
                             ),
                           ),
@@ -122,9 +145,27 @@ class FcPlayerCard extends StatelessWidget {
                           Expanded(
                             child: _StatColumn(
                               stats: [
-                                _CardStat('SÜR', profile.dribbling),
-                                _CardStat('SAV', profile.defending),
-                                _CardStat('FİZ', profile.physical),
+                                _CardStat(
+                                  CareerProfile.shortLabel(
+                                    'dribbling',
+                                    goalkeeper: profile.isGoalkeeper,
+                                  ),
+                                  profile.dribbling,
+                                ),
+                                _CardStat(
+                                  CareerProfile.shortLabel(
+                                    'defending',
+                                    goalkeeper: profile.isGoalkeeper,
+                                  ),
+                                  profile.defending,
+                                ),
+                                _CardStat(
+                                  CareerProfile.shortLabel(
+                                    'physical',
+                                    goalkeeper: profile.isGoalkeeper,
+                                  ),
+                                  profile.physical,
+                                ),
                               ],
                             ),
                           ),

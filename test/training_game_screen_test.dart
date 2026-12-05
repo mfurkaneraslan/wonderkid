@@ -88,9 +88,7 @@ void main() {
     await tester.pump();
     expect(find.byKey(const Key('leaveTrainingDialog')), findsOneWidget);
     expect(
-      find.text(
-        'Geri dönersen bu antrenman hakkını kaybedeceksin.',
-      ),
+      find.text('Geri dönersen bu antrenman hakkını kaybedeceksin.'),
       findsOneWidget,
     );
 
