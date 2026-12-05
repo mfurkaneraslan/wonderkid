@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import '../career/career_profile.dart';
+import '../widgets/wk_style.dart';
 
 part 'games/training_painters.dart';
 part 'games/training_widgets.dart';
@@ -1137,17 +1138,13 @@ class _TrainingGameScreenState extends State<TrainingGameScreen>
       onPopInvokedWithResult: _handleBack,
       child: Scaffold(
         key: const Key('trainingGameScreen'),
-        backgroundColor: const Color(0xFF071A12),
+        backgroundColor: WK.bg,
         appBar: AppBar(
           backgroundColor: Colors.transparent,
           surfaceTintColor: Colors.transparent,
           title: Text(
-            info.title.toUpperCase(),
-            style: const TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w900,
-              letterSpacing: 1.2,
-            ),
+            '${info.title.toUpperCase()} ANTRENMANI',
+            style: WK.display(19, letterSpacing: 0.8),
           ),
           centerTitle: true,
         ),
@@ -1167,6 +1164,8 @@ class _TrainingGameScreenState extends State<TrainingGameScreen>
                     : !_hasStarted
                     ? _TrainingStartView(
                         info: info,
+                        attribute: widget.attribute,
+                        currentStat: widget.currentStat,
                         countdownValue: _countdownValue,
                         onStart: _beginCountdown,
                       )
@@ -1242,43 +1241,59 @@ class _TrainingGameScreenState extends State<TrainingGameScreen>
             ),
           ],
         ),
-        const SizedBox(height: 22),
+        const SizedBox(height: 12),
         Container(
           width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.045),
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
-          ),
-          child: Column(
+          padding: const EdgeInsets.fromLTRB(10, 10, 14, 10),
+          decoration: WK.card(radius: 16),
+          child: Row(
             children: [
-              Icon(info.icon, color: _accent, size: 26),
-              const SizedBox(height: 7),
-              Text(
-                info.instruction,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: _accent.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: Icon(info.icon, color: _accent, size: 20),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  info.instruction,
+                  style: WK.body(13, weight: FontWeight.w700),
                 ),
               ),
               if (_lastSuccess != null) ...[
-                const SizedBox(height: 5),
-                Text(
-                  _lastSuccess! ? 'HARİKA!' : 'HAKKINI KAYBETTİN',
-                  style: TextStyle(
-                    color: _lastSuccess! ? _accent : const Color(0xFFFF5E72),
-                    fontSize: 9,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 1,
+                const SizedBox(width: 8),
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 160),
+                  child: Container(
+                    key: ValueKey('feedback_${_lastSuccess}_$_score'),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: (_lastSuccess! ? _accent : WK.danger).withValues(
+                        alpha: 0.16,
+                      ),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      _lastSuccess! ? 'SÜPER!' : '-1 CAN',
+                      style: WK.display(
+                        13,
+                        color: _lastSuccess! ? _accent : WK.danger,
+                      ),
+                    ),
                   ),
                 ),
               ],
             ],
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
         Expanded(child: _gameBody()),
       ],
     );
@@ -1297,73 +1312,105 @@ class _TrainingGameScreenState extends State<TrainingGameScreen>
     return Center(
       child: AspectRatio(
         aspectRatio: 1,
-        child: Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: const Color(0xFF0D492D),
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: Colors.white12),
-          ),
-          child: GridView.builder(
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: 9,
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 3,
-              crossAxisSpacing: 10,
-              mainAxisSpacing: 10,
-            ),
-            itemBuilder: (_, index) {
-              final targetPosition = _paceTargets.indexWhere(
-                (target) => target.index == index,
-              );
-              final active = targetPosition >= 0;
-              final target = active ? _paceTargets[targetPosition] : null;
-              final brightness = target == null
-                  ? 0.0
-                  : (1 - (target.elapsed / target.duration)).clamp(0.0, 1.0);
-              final activeOpacity = 0.25 + (brightness * 0.75);
-              return InkWell(
-                key: Key('paceTarget$index'),
-                onTap: () => _answerPace(index),
-                borderRadius: BorderRadius.circular(18),
-                child: Container(
-                  key: active ? Key('paceActiveTarget$index') : null,
-                  decoration: BoxDecoration(
-                    color: active
-                        ? _accent.withValues(alpha: activeOpacity)
-                        : const Color(0xFF123524),
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(
-                      color: active
-                          ? _accent.withValues(
-                              alpha: 0.35 + (brightness * 0.65),
-                            )
-                          : Colors.white12,
-                      width: 2,
-                    ),
-                    boxShadow: active
-                        ? [
-                            BoxShadow(
-                              color: _accent.withValues(
-                                alpha: brightness * 0.4,
+        child: _Arena(
+          radius: 24,
+          stripes: 6,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: GridView.builder(
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: 9,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 3,
+                crossAxisSpacing: 10,
+                mainAxisSpacing: 10,
+              ),
+              itemBuilder: (_, index) {
+                final targetPosition = _paceTargets.indexWhere(
+                  (target) => target.index == index,
+                );
+                final active = targetPosition >= 0;
+                final target = active ? _paceTargets[targetPosition] : null;
+                final brightness = target == null
+                    ? 0.0
+                    : (1 - (target.elapsed / target.duration)).clamp(0.0, 1.0);
+                final activeOpacity = 0.25 + (brightness * 0.75);
+                return InkWell(
+                  key: Key('paceTarget$index'),
+                  onTap: () => _answerPace(index),
+                  customBorder: const CircleBorder(),
+                  child: Center(
+                    child: AspectRatio(
+                      aspectRatio: 1,
+                      child: Container(
+                        key: active ? Key('paceActiveTarget$index') : null,
+                        margin: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: active
+                              ? _accent.withValues(alpha: activeOpacity)
+                              : Colors.black.withValues(alpha: 0.18),
+                          border: Border.all(
+                            color: active
+                                ? Colors.white.withValues(
+                                    alpha: 0.4 + brightness * 0.6,
+                                  )
+                                : Colors.white.withValues(alpha: 0.28),
+                            width: active ? 3 : 2,
+                          ),
+                          boxShadow: active
+                              ? [
+                                  BoxShadow(
+                                    color: _accent.withValues(
+                                      alpha: brightness * 0.6,
+                                    ),
+                                    blurRadius: 24 * brightness,
+                                    spreadRadius: 3 * brightness,
+                                  ),
+                                ]
+                              : null,
+                        ),
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            if (active)
+                              Positioned.fill(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(5),
+                                  child: CircularProgressIndicator(
+                                    value: brightness,
+                                    strokeWidth: 4,
+                                    color: WK.onAccent.withValues(alpha: 0.7),
+                                    backgroundColor: Colors.transparent,
+                                  ),
+                                ),
                               ),
-                              blurRadius: 18 * brightness,
-                              spreadRadius: 2 * brightness,
-                            ),
-                          ]
-                        : null,
+                            active
+                                ? Icon(
+                                    Icons.bolt_rounded,
+                                    size: 40,
+                                    color: WK.onAccent.withValues(
+                                      alpha: 0.45 + brightness * 0.55,
+                                    ),
+                                  )
+                                : Container(
+                                    width: 10,
+                                    height: 10,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: Colors.white.withValues(
+                                        alpha: 0.4,
+                                      ),
+                                    ),
+                                  ),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
-                  child: Icon(
-                    active ? Icons.bolt_rounded : Icons.circle_outlined,
-                    size: active ? 42 : 18,
-                    color: active
-                        ? const Color(0xFF092115)
-                              .withValues(alpha: 0.35 + (brightness * 0.65))
-                        : Colors.white12,
-                  ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
         ),
       ),
@@ -1381,124 +1428,111 @@ class _TrainingGameScreenState extends State<TrainingGameScreen>
           onPanStart: _beginShot,
           onPanUpdate: _updateShot,
           onPanEnd: _releaseShot,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(22),
-            child: Container(
-              decoration: BoxDecoration(
-                color: const Color(0xFF0D492D),
-                borderRadius: BorderRadius.circular(22),
-                border: Border.all(color: Colors.white12),
-              ),
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: CustomPaint(painter: const _ShotFieldPainter()),
-                  ),
+          child: _Arena(
+            stripes: 10,
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: CustomPaint(painter: const _ShotFieldPainter()),
+                ),
+                Positioned(
+                  key: const Key('shootingGoal'),
+                  top: 28,
+                  left: constraints.maxWidth * 0.17,
+                  width: constraints.maxWidth * 0.66,
+                  height: constraints.maxHeight * 0.27,
+                  child: CustomPaint(painter: const _GoalPainter()),
+                ),
+                if (_shotTargetVisible)
                   Positioned(
-                    key: const Key('shootingGoal'),
-                    top: 28,
-                    left: constraints.maxWidth * 0.17,
-                    width: constraints.maxWidth * 0.66,
-                    height: constraints.maxHeight * 0.27,
-                    child: CustomPaint(painter: const _GoalPainter()),
-                  ),
-                  if (_shotTargetVisible)
-                    Positioned(
-                      left: _shotTargetCenter.dx - 32,
-                      top: _shotTargetCenter.dy - 32,
-                      width: 64,
-                      height: 64,
+                    left: _shotTargetCenter.dx - 32,
+                    top: _shotTargetCenter.dy - 32,
+                    width: 64,
+                    height: 64,
+                    child: TweenAnimationBuilder<double>(
+                      key: const Key('shootingTarget'),
+                      tween: Tween(begin: 0.4, end: 1),
+                      duration: const Duration(milliseconds: 260),
+                      curve: Curves.easeOutBack,
+                      builder: (context, scale, child) =>
+                          Transform.scale(scale: scale, child: child),
                       child: Container(
-                        key: const Key('shootingTarget'),
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: const Color(0xFFFF5E72).withValues(alpha: 0.2),
-                          border: Border.all(
-                            color: const Color(0xFFFF5E72),
-                            width: 3,
-                          ),
-                          boxShadow: const [
-                            BoxShadow(color: Color(0x66FF5E72), blurRadius: 14),
+                          color: _accent.withValues(alpha: 0.18),
+                          border: Border.all(color: _accent, width: 3),
+                          boxShadow: [
+                            BoxShadow(
+                              color: _accent.withValues(alpha: 0.55),
+                              blurRadius: 18,
+                            ),
                           ],
                         ),
                         alignment: Alignment.center,
                         child: Container(
-                          width: 18,
-                          height: 18,
-                          decoration: const BoxDecoration(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: Color(0xFFFF5E72),
+                            border: Border.all(color: Colors.white, width: 2),
+                          ),
+                          alignment: Alignment.center,
+                          child: Container(
+                            width: 12,
+                            height: 12,
+                            decoration: const BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: _accent,
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  if (_shotFeedback != null)
-                    Positioned(
-                      top: constraints.maxHeight * 0.38,
-                      left: 0,
-                      right: 0,
-                      child: Text(
-                        _shotFeedback!,
-                        key: const Key('shotFeedback'),
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: _shotHitTarget == true
-                              ? _accent
-                              : const Color(0xFFFF8A65),
-                          fontSize: 14,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 1.1,
-                        ),
-                      ),
-                    ),
-                  AnimatedBuilder(
-                    animation: _shotController,
-                    builder: (context, child) {
-                      final position = _shotBallPosition(
-                        Size(constraints.maxWidth, constraints.maxHeight),
-                      );
-                      return Positioned(
-                        key: const Key('shootingBall'),
-                        left: position.dx,
-                        top: position.dy,
-                        child: child!,
-                      );
-                    },
-                    child: Container(
-                      width: 46,
-                      height: 46,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: Colors.white,
-                        border: Border.all(color: Colors.black54, width: 2),
-                        boxShadow: const [
-                          BoxShadow(color: Colors.black38, blurRadius: 8),
-                        ],
-                      ),
-                      child: const Icon(
-                        Icons.sports_soccer_rounded,
-                        color: Colors.black87,
-                        size: 38,
-                      ),
-                    ),
                   ),
-                  const Positioned(
+                if (_shotFeedback != null)
+                  Positioned(
+                    top: constraints.maxHeight * 0.38,
                     left: 0,
                     right: 0,
-                    bottom: 12,
                     child: Text(
-                      'TOPTAN HEDEFE SWIPE’LA',
+                      _shotFeedback!,
+                      key: const Key('shotFeedback'),
                       textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: Colors.white54,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.8,
-                      ),
+                      style: WK
+                          .display(
+                            26,
+                            color: _shotHitTarget == true ? _accent : WK.danger,
+                            letterSpacing: 1,
+                          )
+                          .copyWith(
+                            shadows: const [
+                              Shadow(color: Colors.black54, blurRadius: 8),
+                            ],
+                          ),
                     ),
                   ),
-                ],
-              ),
+                AnimatedBuilder(
+                  animation: _shotController,
+                  builder: (context, child) {
+                    final position = _shotBallPosition(
+                      Size(constraints.maxWidth, constraints.maxHeight),
+                    );
+                    return Positioned(
+                      key: const Key('shootingBall'),
+                      left: position.dx,
+                      top: position.dy,
+                      child: child!,
+                    );
+                  },
+                  child: const _FootballBall(size: 46),
+                ),
+                const Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 10,
+                  child: _ArenaHint('TOPTAN HEDEFE KAYDIR'),
+                ),
+              ],
             ),
           ),
         );
@@ -1539,42 +1573,36 @@ class _TrainingGameScreenState extends State<TrainingGameScreen>
               onPanCancel: () {
                 if (mounted) setState(() => _passingPointer = null);
               },
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(24),
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF0D492D),
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(color: Colors.white12),
-                  ),
-                  child: Stack(
-                    children: [
-                      Positioned.fill(
-                        child: CustomPaint(
-                          painter: _PassingPatternPainter(
-                            selectedNodes: activePattern,
-                            pointer: _passingShowingPattern
-                                ? null
-                                : _passingPointer,
-                            preview: _passingShowingPattern,
-                          ),
+              child: _Arena(
+                radius: 24,
+                stripes: 6,
+                child: Stack(
+                  children: [
+                    Positioned.fill(
+                      child: CustomPaint(
+                        painter: _PassingPatternPainter(
+                          selectedNodes: activePattern,
+                          pointer: _passingShowingPattern
+                              ? null
+                              : _passingPointer,
+                          preview: _passingShowingPattern,
                         ),
                       ),
-                      for (var index = 0; index < centers.length; index++)
-                        Positioned(
-                          key: _passingPattern.contains(index)
-                              ? Key(
-                                  'passingPatternStep${_passingPattern.indexOf(index)}',
-                                )
-                              : Key('passingNode$index'),
-                          left: centers[index].dx - (markerSize / 2),
-                          top: centers[index].dy - (markerSize / 2),
-                          width: markerSize,
-                          height: markerSize,
-                          child: const IgnorePointer(child: SizedBox.expand()),
-                        ),
-                    ],
-                  ),
+                    ),
+                    for (var index = 0; index < centers.length; index++)
+                      Positioned(
+                        key: _passingPattern.contains(index)
+                            ? Key(
+                                'passingPatternStep${_passingPattern.indexOf(index)}',
+                              )
+                            : Key('passingNode$index'),
+                        left: centers[index].dx - (markerSize / 2),
+                        top: centers[index].dy - (markerSize / 2),
+                        width: markerSize,
+                        height: markerSize,
+                        child: const IgnorePointer(child: SizedBox.expand()),
+                      ),
+                  ],
                 ),
               ),
             );
@@ -1604,52 +1632,38 @@ class _TrainingGameScreenState extends State<TrainingGameScreen>
                       .clamp(0.0, 1.0);
             });
           },
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(22),
-            child: Container(
-              decoration: BoxDecoration(
-                color: const Color(0xFF0D492D),
-                borderRadius: BorderRadius.circular(22),
-                border: Border.all(color: Colors.white12),
-              ),
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: CustomPaint(painter: const _DribbleTrackPainter()),
+          child: _Arena(
+            stripes: 12,
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: CustomPaint(
+                    painter: _DribbleTrackPainter(offset: _dribbleElapsed),
                   ),
-                  for (var index = 0; index < _dribbleCones.length; index++)
-                    Positioned(
-                      key: Key('dribblingCone$index'),
-                      left: _dribbleCones[index].x * coneWidth,
-                      top: _dribbleCones[index].y * playableHeight,
-                      child: const _ConeMarker(size: coneSize),
-                    ),
+                ),
+                for (var index = 0; index < _dribbleCones.length; index++)
                   Positioned(
-                    key: const Key('dribblingPlayer'),
-                    left: _dribblePlayerX * playableWidth,
-                    bottom: 30,
-                    child: _DribblePlayer(
-                      size: playerSize,
-                      avatarAsset: widget.playerAvatarAsset,
-                    ),
+                    key: Key('dribblingCone$index'),
+                    left: _dribbleCones[index].x * coneWidth,
+                    top: _dribbleCones[index].y * playableHeight,
+                    child: const _ConeMarker(size: coneSize),
                   ),
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 5,
-                    child: Text(
-                      'PARMAĞINI SAĞA • SOLA SÜRÜKLE',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.38),
-                        fontSize: 8,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 0.8,
-                      ),
-                    ),
+                Positioned(
+                  key: const Key('dribblingPlayer'),
+                  left: _dribblePlayerX * playableWidth,
+                  bottom: 30,
+                  child: _DribblePlayer(
+                    size: playerSize,
+                    avatarAsset: widget.playerAvatarAsset,
                   ),
-                ],
-              ),
+                ),
+                const Positioned(
+                  left: 0,
+                  right: 0,
+                  top: 8,
+                  child: _ArenaHint('PARMAĞINI SAĞA • SOLA SÜRÜKLE'),
+                ),
+              ],
             ),
           ),
         );
@@ -1679,53 +1693,37 @@ class _TrainingGameScreenState extends State<TrainingGameScreen>
                       .clamp(0.0, 1.0);
             });
           },
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(22),
-            child: Container(
-              decoration: BoxDecoration(
-                color: const Color(0xFF0D492D),
-                borderRadius: BorderRadius.circular(22),
-                border: Border.all(color: Colors.white12),
-              ),
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: CustomPaint(painter: const _DefendingRainPainter()),
-                  ),
-                  for (var index = 0; index < _defendingBalls.length; index++)
-                    Positioned(
-                      key: Key('defendingBall$index'),
-                      left: _defendingBalls[index].x * ballWidth,
-                      top: _defendingBalls[index].y * ballHeight,
-                      child: const _FallingBall(size: ballSize),
-                    ),
+          child: _Arena(
+            stripes: 12,
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: CustomPaint(painter: const _DefendingRainPainter()),
+                ),
+                for (var index = 0; index < _defendingBalls.length; index++)
                   Positioned(
-                    key: const Key('defendingPlayerCard'),
-                    left: _defendingPlayerX * playableWidth,
-                    bottom: 24,
-                    child: _DefendingPlayerCard(
-                      width: cardWidth,
-                      height: cardHeight,
-                      avatarAsset: widget.playerAvatarAsset,
-                    ),
+                    key: Key('defendingBall$index'),
+                    left: _defendingBalls[index].x * ballWidth,
+                    top: _defendingBalls[index].y * ballHeight,
+                    child: const _FallingBall(size: ballSize),
                   ),
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 5,
-                    child: Text(
-                      'KARTINI SAĞA • SOLA SÜRÜKLE',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.38),
-                        fontSize: 8,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 0.8,
-                      ),
-                    ),
+                Positioned(
+                  key: const Key('defendingPlayerCard'),
+                  left: _defendingPlayerX * playableWidth,
+                  bottom: 24,
+                  child: _DefendingPlayerCard(
+                    width: cardWidth,
+                    height: cardHeight,
+                    avatarAsset: widget.playerAvatarAsset,
                   ),
-                ],
-              ),
+                ),
+                const Positioned(
+                  left: 0,
+                  right: 0,
+                  top: 8,
+                  child: _ArenaHint('KARTINI SAĞA • SOLA SÜRÜKLE'),
+                ),
+              ],
             ),
           ),
         );
@@ -1760,9 +1758,13 @@ class _TrainingGameScreenState extends State<TrainingGameScreen>
                   return Container(
                     key: const Key('physicalBalanceBoard'),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF0D492D),
+                      gradient: const LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [WK.surfaceHigh, WK.surface],
+                      ),
                       borderRadius: BorderRadius.circular(24),
-                      border: Border.all(color: Colors.white12),
+                      border: Border.all(color: WK.borderStrong),
                     ),
                     child: Stack(
                       children: [
@@ -1790,22 +1792,20 @@ class _TrainingGameScreenState extends State<TrainingGameScreen>
                           child: Column(
                             children: [
                               Text(
-                                'ZORLUK  %${(35 + (elapsedRatio * 65)).round()}',
-                                style: TextStyle(
-                                  color: Colors.white.withValues(alpha: 0.55),
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w900,
-                                  letterSpacing: 1,
+                                'ZORLUK %${(35 + (elapsedRatio * 65)).round()}',
+                                style: WK.display(
+                                  14,
+                                  color: Color.lerp(
+                                    WK.gold,
+                                    WK.danger,
+                                    elapsedRatio,
+                                  )!,
                                 ),
                               ),
-                              const SizedBox(height: 6),
-                              const Text(
-                                'İBREYİ ÇİZGİNİN ÜZERİNDE TUT',
-                                style: TextStyle(
-                                  color: Colors.white70,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w800,
-                                ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'İbreyi yeşil bölgede tut',
+                                style: WK.body(12, color: WK.muted),
                               ),
                             ],
                           ),

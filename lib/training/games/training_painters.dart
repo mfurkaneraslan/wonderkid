@@ -44,9 +44,7 @@ class _PassingPatternPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final centers = _passingCenters(size);
     final radius = min(size.width, size.height) * 0.075;
-    final activeColor = preview
-        ? const Color(0xFF47C8FF)
-        : const Color(0xFFC8FF4D);
+    final activeColor = preview ? WK.gold : WK.accent;
     final linePaint = Paint()
       ..color = activeColor.withValues(alpha: 0.9)
       ..strokeWidth = 7
@@ -71,38 +69,48 @@ class _PassingPatternPainter extends CustomPainter {
     for (var index = 0; index < centers.length; index++) {
       final selectedOrder = selectedNodes.indexOf(index);
       final isSelected = selectedOrder >= 0;
+      if (isSelected) {
+        canvas.drawCircle(
+          centers[index],
+          radius * 1.25,
+          Paint()
+            ..color = activeColor.withValues(alpha: 0.35)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10),
+        );
+      }
       canvas.drawCircle(
         centers[index],
         radius,
         Paint()
           ..color = isSelected
-              ? activeColor.withValues(alpha: 0.15)
-              : Colors.white.withValues(alpha: 0.035)
+              ? activeColor
+              : Colors.black.withValues(alpha: 0.25)
           ..style = PaintingStyle.fill,
       );
       canvas.drawCircle(
         centers[index],
         radius,
         Paint()
-          ..color = isSelected ? activeColor : Colors.white54
+          ..color = isSelected ? Colors.white : Colors.white70
           ..strokeWidth = isSelected ? 3 : 2
           ..style = PaintingStyle.stroke,
       );
-      canvas.drawCircle(
-        centers[index],
-        radius * 0.30,
-        Paint()
-          ..color = isSelected ? activeColor : Colors.white70
-          ..style = PaintingStyle.fill,
-      );
+      if (!isSelected) {
+        canvas.drawCircle(
+          centers[index],
+          radius * 0.26,
+          Paint()..color = Colors.white70,
+        );
+      }
       if (isSelected) {
         final textPainter = TextPainter(
           text: TextSpan(
             text: '${selectedOrder + 1}',
             style: const TextStyle(
               color: Color(0xFF092115),
-              fontSize: 10,
-              fontWeight: FontWeight.w900,
+              fontFamily: WK.displayFont,
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
             ),
           ),
           textDirection: TextDirection.ltr,
@@ -156,16 +164,16 @@ class _BalanceArcPainter extends CustomPainter {
     canvas.drawPath(
       path,
       Paint()
-        ..color = const Color(0xFF47C8FF).withValues(alpha: 0.20)
-        ..strokeWidth = 13
+        ..color = Colors.black.withValues(alpha: 0.3)
+        ..strokeWidth = 16
         ..style = PaintingStyle.stroke
         ..strokeCap = StrokeCap.round,
     );
     canvas.drawPath(
       path,
       Paint()
-        ..color = Colors.white.withValues(alpha: 0.90)
-        ..strokeWidth = 4
+        ..color = Colors.white.withValues(alpha: 0.75)
+        ..strokeWidth = 5
         ..style = PaintingStyle.stroke
         ..strokeCap = StrokeCap.round,
     );
@@ -179,8 +187,8 @@ class _BalanceArcPainter extends CustomPainter {
     canvas.drawPath(
       safePath,
       Paint()
-        ..color = const Color(0xFFC8FF4D)
-        ..strokeWidth = 7
+        ..color = WK.accent
+        ..strokeWidth = 10
         ..style = PaintingStyle.stroke
         ..strokeCap = StrokeCap.round,
     );
@@ -190,14 +198,9 @@ class _BalanceArcPainter extends CustomPainter {
       canvas.drawCircle(
         point,
         10,
-        Paint()
-          ..color = Color.lerp(
-            const Color(0xFFFFC46B),
-            const Color(0xFFFF5E72),
-            difficulty,
-          )!,
+        Paint()..color = Color.lerp(WK.gold, WK.danger, difficulty)!,
       );
-      canvas.drawCircle(point, 5, Paint()..color = const Color(0xFF071A12));
+      canvas.drawCircle(point, 5, Paint()..color = WK.bg);
     }
   }
 
@@ -219,7 +222,7 @@ class _BalanceMarkerPainter extends CustomPainter {
     canvas.drawPath(
       path,
       Paint()
-        ..color = const Color(0xFF47C8FF)
+        ..color = WK.accent
         ..style = PaintingStyle.fill,
     );
     canvas.drawPath(
@@ -240,24 +243,53 @@ class _GoalPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final post = Paint()
-      ..color = Colors.white.withValues(alpha: 0.9)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 5;
+    final w = size.width;
+    final h = size.height;
+    final back = Rect.fromLTWH(w * 0.06, h * 0.1, w * 0.88, h * 0.55);
+    canvas.drawRect(
+      Rect.fromLTWH(4, 4, w - 8, h - 8),
+      Paint()..color = Colors.black.withValues(alpha: 0.28),
+    );
     final net = Paint()
-      ..color = Colors.white.withValues(alpha: 0.2)
+      ..color = Colors.white.withValues(alpha: 0.22)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1;
-    final goal = Rect.fromLTWH(3, 3, size.width - 6, size.height - 6);
-    canvas.drawRect(goal, post);
-    for (var column = 1; column < 6; column++) {
-      final x = size.width * column / 6;
-      canvas.drawLine(Offset(x, 5), Offset(x, size.height - 5), net);
+    canvas.save();
+    canvas.clipRect(Rect.fromLTWH(4, 4, w - 8, h - 6));
+    const step = 11.0;
+    for (var d = -h; d < w + h; d += step) {
+      canvas.drawLine(Offset(d, 0), Offset(d + h, h), net);
+      canvas.drawLine(Offset(d + h, 0), Offset(d, h), net);
     }
-    for (var row = 1; row < 4; row++) {
-      final y = size.height * row / 4;
-      canvas.drawLine(Offset(5, y), Offset(size.width - 5, y), net);
-    }
+    canvas.restore();
+    final side = Paint()
+      ..color = Colors.white.withValues(alpha: 0.35)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5;
+    canvas.drawRect(back, side);
+    canvas.drawLine(Offset(4, 4), back.topLeft, side);
+    canvas.drawLine(Offset(w - 4, 4), back.topRight, side);
+    canvas.drawLine(Offset(4, h - 2), back.bottomLeft, side);
+    canvas.drawLine(Offset(w - 4, h - 2), back.bottomRight, side);
+    final shadow = Paint()
+      ..color = Colors.black.withValues(alpha: 0.4)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 7
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3);
+    final frame = Path()
+      ..moveTo(4, h)
+      ..lineTo(4, 4)
+      ..lineTo(w - 4, 4)
+      ..lineTo(w - 4, h);
+    canvas.drawPath(frame.shift(const Offset(2, 3)), shadow);
+    canvas.drawPath(
+      frame,
+      Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 6
+        ..strokeJoin = StrokeJoin.round,
+    );
   }
 
   @override
@@ -269,26 +301,31 @@ class _ShotFieldPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
     final line = Paint()
-      ..color = Colors.white.withValues(alpha: 0.12)
+      ..color = Colors.white.withValues(alpha: 0.5)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5;
-    canvas.drawLine(
-      Offset(0, size.height * 0.72),
-      Offset(size.width, size.height * 0.72),
+      ..strokeWidth = 2;
+    final goalLine = 28 + h * 0.27;
+    canvas.drawLine(Offset(0, goalLine), Offset(w, goalLine), line);
+    canvas.drawRect(
+      Rect.fromLTWH(w * 0.06, goalLine, w * 0.88, h * 0.42),
       line,
     );
-    canvas.drawArc(
-      Rect.fromCenter(
-        center: Offset(size.width / 2, size.height * 0.72),
-        width: size.width * 0.6,
-        height: size.height * 0.3,
-      ),
-      pi,
-      pi,
-      false,
+    canvas.drawRect(
+      Rect.fromLTWH(w * 0.24, goalLine, w * 0.52, h * 0.15),
       line,
     );
+    canvas.drawCircle(
+      Offset(w / 2, goalLine + h * 0.3),
+      3,
+      Paint()..color = Colors.white.withValues(alpha: 0.6),
+    );
+    canvas.save();
+    canvas.clipRect(Rect.fromLTWH(0, goalLine + h * 0.42, w, h));
+    canvas.drawCircle(Offset(w / 2, goalLine + h * 0.3), w * 0.2, line);
+    canvas.restore();
   }
 
   @override
@@ -316,25 +353,21 @@ class _DefendingRainPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final lanePaint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.045)
-      ..strokeWidth = 1.5;
-    for (var x = size.width / 5; x < size.width; x += size.width / 5) {
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), lanePaint);
-    }
-    final rainPaint = Paint()
-      ..color = const Color(0xFF47C8FF).withValues(alpha: 0.12)
-      ..strokeWidth = 2
-      ..strokeCap = StrokeCap.round;
-    for (var x = 18.0; x < size.width; x += 34) {
-      for (
-        var y = 8.0 + ((x ~/ 34).isEven ? 0 : 18);
-        y < size.height;
-        y += 46
-      ) {
-        canvas.drawLine(Offset(x, y), Offset(x - 5, y + 12), rainPaint);
-      }
-    }
+    final line = Paint()
+      ..color = Colors.white.withValues(alpha: 0.45)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2;
+    // Kale önü: savunulacak bölge alt kısımda.
+    final w = size.width;
+    final h = size.height;
+    canvas.drawLine(Offset(0, h - 6), Offset(w, h - 6), line);
+    canvas.drawRect(Rect.fromLTWH(w * 0.12, h * 0.7, w * 0.76, h * 0.3), line);
+    canvas.drawRect(Rect.fromLTWH(w * 0.3, h * 0.86, w * 0.4, h * 0.14), line);
+    canvas.save();
+    canvas.clipRect(Rect.fromLTWH(0, 0, w, h * 0.7));
+    canvas.drawCircle(Offset(w / 2, h * 0.78), w * 0.18, line);
+    canvas.restore();
+    canvas.drawLine(Offset(0, h * 0.12), Offset(w, h * 0.12), line);
   }
 
   @override
@@ -342,28 +375,263 @@ class _DefendingRainPainter extends CustomPainter {
 }
 
 class _DribbleTrackPainter extends CustomPainter {
-  const _DribbleTrackPainter();
+  const _DribbleTrackPainter({this.offset = 0});
+
+  final double offset;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final stripe = Paint()
-      ..color = Colors.white.withValues(alpha: 0.045)
+    final w = size.width;
+    final h = size.height;
+    final edge = Paint()
+      ..color = Colors.white.withValues(alpha: 0.5)
       ..strokeWidth = 2;
-    for (var x = size.width / 4; x < size.width; x += size.width / 4) {
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), stripe);
-    }
+    canvas.drawLine(Offset(10, 0), Offset(10, h), edge);
+    canvas.drawLine(Offset(w - 10, 0), Offset(w - 10, h), edge);
     final dash = Paint()
-      ..color = Colors.white.withValues(alpha: 0.07)
-      ..strokeWidth = 1.5;
-    for (var y = 18.0; y < size.height; y += 42) {
-      canvas.drawLine(
-        Offset(size.width / 2, y),
-        Offset(size.width / 2, min(y + 20, size.height)),
-        dash,
-      );
+      ..color = Colors.white.withValues(alpha: 0.22)
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round;
+    // Koşu hissi için kesikli şerit çizgileri aşağı akar.
+    final shift = (offset * 140) % 44;
+    for (final x in [w / 3, w * 2 / 3]) {
+      for (var y = -44.0 + shift; y < h; y += 44) {
+        canvas.drawLine(Offset(x, y), Offset(x, y + 18), dash);
+      }
     }
   }
 
   @override
+  bool shouldRepaint(covariant _DribbleTrackPainter oldDelegate) =>
+      oldDelegate.offset != offset;
+}
+
+/// Antrenman sahalarının ortak zemini: biçilmiş çim şeritleri ve vinyet.
+class _TurfPainter extends CustomPainter {
+  const _TurfPainter({this.stripes = 8});
+
+  final int stripes;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    canvas.drawRect(rect, Paint()..color = const Color(0xFF125833));
+    final light = Paint()..color = const Color(0xFF166B3D);
+    for (var i = 0; i < stripes; i += 2) {
+      final h = size.height / stripes;
+      canvas.drawRect(Rect.fromLTWH(0, h * i, size.width, h), light);
+    }
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = RadialGradient(
+          radius: 0.9,
+          colors: [Colors.transparent, Colors.black.withValues(alpha: 0.38)],
+        ).createShader(rect),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _TurfPainter oldDelegate) =>
+      oldDelegate.stripes != stripes;
+}
+
+/// Klasik siyah-beyaz futbol topu.
+class _FootballPainter extends CustomPainter {
+  const _FootballPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = size.shortestSide / 2;
+    final c = Offset(size.width / 2, size.height / 2);
+    canvas.drawCircle(
+      c.translate(0, r * 0.18),
+      r,
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.35)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+    );
+    final ball = Rect.fromCircle(center: c, radius: r);
+    canvas.drawCircle(
+      c,
+      r,
+      Paint()
+        ..shader = const RadialGradient(
+          center: Alignment(-0.35, -0.4),
+          colors: [Colors.white, Color(0xFFD9E2DC)],
+        ).createShader(ball),
+    );
+    final dark = Paint()..color = const Color(0xFF15201A);
+    Path pentagon(Offset center, double radius, double rotation) {
+      final path = Path();
+      for (var i = 0; i < 5; i++) {
+        final angle = rotation + i * 2 * pi / 5 - pi / 2;
+        final point = center + Offset(cos(angle), sin(angle)) * radius;
+        i == 0
+            ? path.moveTo(point.dx, point.dy)
+            : path.lineTo(point.dx, point.dy);
+      }
+      return path..close();
+    }
+
+    canvas.save();
+    canvas.clipPath(Path()..addOval(ball));
+    canvas.drawPath(pentagon(c, r * 0.34, 0), dark);
+    final seam = Paint()
+      ..color = const Color(0xFF15201A)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = max(1, r * 0.07);
+    for (var i = 0; i < 5; i++) {
+      final angle = i * 2 * pi / 5 - pi / 2;
+      final inner = c + Offset(cos(angle), sin(angle)) * r * 0.34;
+      final outer = c + Offset(cos(angle), sin(angle)) * r * 0.82;
+      canvas.drawLine(inner, outer, seam);
+      canvas.drawPath(
+        pentagon(
+          outer + Offset(cos(angle), sin(angle)) * r * 0.22,
+          r * 0.3,
+          angle + pi,
+        ),
+        dark,
+      );
+    }
+    canvas.restore();
+    canvas.drawCircle(
+      c,
+      r - 0.5,
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.35)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1,
+    );
+  }
+
+  @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+/// Turuncu antrenman konisi (yukarıdan hafif perspektif).
+class _ConePainter extends CustomPainter {
+  const _ConePainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset(w / 2, h * 0.9),
+        width: w * 0.95,
+        height: h * 0.2,
+      ),
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.35)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
+    );
+    final base = RRect.fromRectAndRadius(
+      Rect.fromLTWH(w * 0.06, h * 0.78, w * 0.88, h * 0.12),
+      Radius.circular(h * 0.04),
+    );
+    canvas.drawRRect(base, Paint()..color = const Color(0xFFE0641E));
+    final body = Path()
+      ..moveTo(w * 0.44, h * 0.06)
+      ..lineTo(w * 0.56, h * 0.06)
+      ..lineTo(w * 0.82, h * 0.8)
+      ..lineTo(w * 0.18, h * 0.8)
+      ..close();
+    canvas.drawPath(
+      body,
+      Paint()
+        ..shader = const LinearGradient(
+          colors: [Color(0xFFFF7A2E), Color(0xFFFFA24D), Color(0xFFE65F17)],
+          stops: [0, 0.45, 1],
+        ).createShader(Rect.fromLTWH(0, 0, w, h)),
+    );
+    final band = Path()
+      ..moveTo(w * 0.33, h * 0.38)
+      ..lineTo(w * 0.67, h * 0.38)
+      ..lineTo(w * 0.73, h * 0.55)
+      ..lineTo(w * 0.27, h * 0.55)
+      ..close();
+    canvas.drawPath(
+      band,
+      Paint()..color = Colors.white.withValues(alpha: 0.92),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _FootballBall extends StatelessWidget {
+  const _FootballBall({required this.size});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: size,
+    height: size,
+    child: const CustomPaint(painter: _FootballPainter()),
+  );
+}
+
+/// Bütün mini oyunların ortak saha çerçevesi.
+class _Arena extends StatelessWidget {
+  const _Arena({required this.child, this.stripes = 8, this.radius = 22});
+
+  final Widget child;
+  final int stripes;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(radius),
+        border: Border.all(color: WK.borderStrong),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x66000000),
+            blurRadius: 18,
+            offset: Offset(0, 8),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(radius - 1),
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: CustomPaint(painter: _TurfPainter(stripes: stripes)),
+            ),
+            Positioned.fill(child: child),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ArenaHint extends StatelessWidget {
+  const _ArenaHint(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.32),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Text(
+          text,
+          style: WK.display(12, color: Colors.white.withValues(alpha: 0.8)),
+        ),
+      ),
+    );
+  }
 }

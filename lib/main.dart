@@ -5,6 +5,7 @@ import 'career_dashboard_screen.dart';
 import 'create_career_screen.dart';
 import 'settings/app_settings.dart';
 import 'settings/settings_screen.dart';
+import 'widgets/fc_player_card.dart';
 import 'widgets/wk_style.dart';
 
 void main() {
@@ -169,7 +170,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final career = _loading ? null : _savedCareer;
+    final saves = _slots.where((item) => item != null).length;
     return Scaffold(
+      backgroundColor: WK.bg,
       body: Stack(
         fit: StackFit.expand,
         children: [
@@ -178,104 +182,123 @@ class _HomeScreenState extends State<HomeScreen> {
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: [Color(0xFF0D3020), Color(0xFF06140E)],
+                colors: [Color(0xFF0E3322), Color(0xFF06140E)],
               ),
             ),
           ),
-          CustomPaint(painter: const PitchPainter()),
-          const DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: RadialGradient(
-                center: Alignment(0, -0.2),
-                radius: 0.9,
-                colors: [Colors.transparent, Color(0xB305100B)],
-                stops: [0.2, 1],
-              ),
-            ),
-          ),
+          const CustomPaint(painter: PitchPainter()),
+          const CustomPaint(painter: _FloodlightPainter()),
           SafeArea(
             child: Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 28,
-                  vertical: 24,
-                ),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 420),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const _BrandMark(),
-                      const SizedBox(height: 22),
-                      const Text(
-                        'WONDERKID',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 39,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 5.5,
-                          height: 1,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        'YOUR CAREER. YOUR LEGACY.',
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.54),
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 2.4,
-                        ),
-                      ),
-                      const SizedBox(height: 64),
-                      if (_loading) ...[
-                        const SizedBox(
-                          height: 58,
-                          child: Center(
-                            child: CircularProgressIndicator(strokeWidth: 2),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 440),
+                child: LayoutBuilder(
+                  builder: (context, constraints) => Padding(
+                    padding: const EdgeInsets.fromLTRB(22, 14, 22, 18),
+                    child: Builder(
+                      builder: (context) => Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              const _BrandMark(size: 34),
+                              const SizedBox(width: 10),
+                              Text(
+                                'WONDERKID',
+                                style: WK.display(24, letterSpacing: 2.5),
+                              ),
+                              const Spacer(),
+                              IconButton(
+                                key: const Key('homeSettingsButton'),
+                                tooltip: 'Ayarlar',
+                                onPressed: _openSettings,
+                                icon: const Icon(
+                                  Icons.settings_rounded,
+                                  color: WK.muted,
+                                ),
+                              ),
+                            ],
                           ),
-                        ),
-                        const SizedBox(height: 14),
-                      ] else if (_savedCareer != null) ...[
-                        _MenuButton(
-                          label: 'KARİYERE DEVAM ET',
-                          icon: Icons.play_arrow_rounded,
-                          onPressed: _continueCareer,
-                        ),
-                        const SizedBox(height: 14),
-                      ],
-                      if (!_loading &&
-                          _slots.where((item) => item != null).length > 1) ...[
-                        _MenuButton(
-                          label: 'KARİYERLER',
-                          icon: Icons.folder_open_rounded,
-                          onPressed: _showSlots,
-                        ),
-                        const SizedBox(height: 14),
-                      ],
-                      _MenuButton(
-                        label: 'YENİ KARİYER',
-                        icon: Icons.add_rounded,
-                        isPrimary: true,
-                        onPressed: _startNewCareer,
+                          // Kahraman alanı kalan yüksekliğe sığacak kadar
+                          // küçülür; butonlar her zaman görünür kalır.
+                          Expanded(
+                            child: Center(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: SizedBox(
+                                  width: constraints.maxWidth - 44,
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 16,
+                                    ),
+                                    child: _loading
+                                        ? const SizedBox(
+                                            height: 260,
+                                            child: Center(
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 2,
+                                                color: WK.accent,
+                                              ),
+                                            ),
+                                          )
+                                        : career != null
+                                        ? _ContinueHero(career: career)
+                                        : const _WelcomeHero(),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          if (career != null) ...[
+                            _MenuButton(
+                              label: 'KARİYERE DEVAM ET',
+                              icon: Icons.play_arrow_rounded,
+                              isPrimary: true,
+                              onPressed: _continueCareer,
+                            ),
+                            const SizedBox(height: 10),
+                          ],
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _MenuButton(
+                                  label: 'YENİ KARİYER',
+                                  icon: Icons.add_rounded,
+                                  isPrimary: career == null && !_loading,
+                                  onPressed: _startNewCareer,
+                                ),
+                              ),
+                              if (saves > 1) ...[
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: _MenuButton(
+                                    label: 'KARİYERLER',
+                                    icon: Icons.folder_open_rounded,
+                                    onPressed: _showSlots,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          _MenuButton(
+                            label: 'AYARLAR',
+                            icon: Icons.tune_rounded,
+                            compact: true,
+                            onPressed: _openSettings,
+                          ),
+                          const SizedBox(height: 16),
+                          Text(
+                            'v0.3.0 • Erken erişim',
+                            textAlign: TextAlign.center,
+                            style: WK.body(
+                              11,
+                              color: Colors.white.withValues(alpha: 0.3),
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 14),
-                      _MenuButton(
-                        label: 'AYARLAR',
-                        icon: Icons.tune_rounded,
-                        onPressed: _openSettings,
-                      ),
-                      const SizedBox(height: 48),
-                      Text(
-                        'v0.2.0',
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.28),
-                          fontSize: 11,
-                          letterSpacing: 1.2,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),
@@ -287,40 +310,288 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-class _BrandMark extends StatelessWidget {
-  const _BrandMark();
+/// Kayıt yokken: oyunun vaadini anlatan karşılama alanı.
+class _WelcomeHero extends StatelessWidget {
+  const _WelcomeHero();
+
+  @override
+  Widget build(BuildContext context) {
+    const art = 1.0;
+    return Column(
+      children: [
+        SizedBox(
+          height: 190 * art,
+          child: Transform.scale(
+            scale: art,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                for (final (avatar, dx, angle, scale) in const [
+                  (2, -96.0, -0.16, 0.82),
+                  (5, 96.0, 0.16, 0.82),
+                  (3, 0.0, 0.0, 1.0),
+                ])
+                  Transform.translate(
+                    offset: Offset(dx, scale < 1 ? 14 : 0),
+                    child: Transform.rotate(
+                      angle: angle,
+                      child: Transform.scale(
+                        scale: scale,
+                        child: _AvatarTile(
+                          asset: 'assets/players/avatar_$avatar.webp',
+                          highlight: scale == 1,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 22),
+        Text(
+          'GENÇ YETENEKTEN\nEFSANEYE',
+          textAlign: TextAlign.center,
+          style: WK.display(44, height: 0.95),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          'Oyuncunu yarat, kulübünü seç, antrenmanda geliş ve '
+          'maç günü kritik kararları sen ver.',
+          textAlign: TextAlign.center,
+          style: WK.body(14, color: WK.muted, height: 1.4),
+        ),
+        const SizedBox(height: 16),
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final (icon, label) in const [
+              (Icons.fitness_center_rounded, '6 antrenman oyunu'),
+              (Icons.sports_soccer_rounded, 'Canlı maç kararları'),
+              (Icons.emoji_events_rounded, 'Sezonlar ve kupalar'),
+            ])
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: WK.surface.withValues(alpha: 0.8),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: WK.border),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(icon, size: 14, color: WK.accent),
+                    const SizedBox(width: 5),
+                    Text(label, style: WK.body(12, weight: FontWeight.w700)),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _AvatarTile extends StatelessWidget {
+  const _AvatarTile({required this.asset, required this.highlight});
+
+  final String asset;
+  final bool highlight;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 82,
-      height: 92,
+      width: 124,
+      height: 164,
       decoration: BoxDecoration(
-        color: const Color(0xFFC8FF4D),
-        borderRadius: const BorderRadius.only(
-          topLeft: Radius.circular(20),
-          topRight: Radius.circular(20),
-          bottomLeft: Radius.circular(34),
-          bottomRight: Radius.circular(34),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(
+          color: highlight ? WK.accent : WK.borderStrong,
+          width: highlight ? 2.5 : 1.5,
         ),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFFC8FF4D).withValues(alpha: 0.22),
-            blurRadius: 30,
-            spreadRadius: 2,
+            color: highlight
+                ? WK.accent.withValues(alpha: 0.35)
+                : Colors.black.withValues(alpha: 0.4),
+            blurRadius: highlight ? 34 : 16,
           ),
         ],
       ),
-      child: const Center(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(20),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            const ColoredBox(color: WK.surfaceHigh),
+            Image.asset(asset, fit: BoxFit.cover),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.transparent,
+                    WK.bg.withValues(alpha: highlight ? 0.25 : 0.6),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Kayıt varken: kaldığın yerden devam kartı.
+class _ContinueHero extends StatelessWidget {
+  const _ContinueHero({required this.career});
+
+  final SavedCareer career;
+
+  @override
+  Widget build(BuildContext context) {
+    final profile = career.profile;
+    final week = career.currentWeek;
+    const cardWidth = 170.0;
+    return Column(
+      children: [
+        Container(
+          width: cardWidth + 28,
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: WK.surface,
+            borderRadius: BorderRadius.circular(28),
+            border: Border.all(color: WK.borderStrong),
+            boxShadow: [
+              BoxShadow(
+                color: WK.gold.withValues(alpha: 0.18),
+                blurRadius: 50,
+                spreadRadius: 2,
+              ),
+            ],
+          ),
+          child: FcPlayerCard(profile: profile, backdrop: WK.surface),
+        ),
+        const SizedBox(height: 16),
+        Text(
+          profile.name.toUpperCase(),
+          textAlign: TextAlign.center,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: WK.display(34, height: 1),
+        ),
+        const SizedBox(height: 8),
+        Container(
+          padding: const EdgeInsets.fromLTRB(10, 8, 14, 8),
+          decoration: BoxDecoration(
+            color: WK.surface.withValues(alpha: 0.85),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: WK.border),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              WkClubCrest(clubId: career.offer.club.id, size: 28),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  career.offer.club.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: WK.body(14, weight: FontWeight.w800),
+                ),
+              ),
+              Container(
+                width: 1,
+                height: 18,
+                margin: const EdgeInsets.symmetric(horizontal: 10),
+                color: WK.border,
+              ),
+              Text(
+                '${career.seasonYear} • $week. HAFTA',
+                style: WK.body(12, color: WK.accent, weight: FontWeight.w800),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _FloodlightPainter extends CustomPainter {
+  const _FloodlightPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (final x in [-0.1, 1.1]) {
+      final center = Offset(size.width * x, -size.height * 0.04);
+      final radius = size.longestSide * 0.7;
+      canvas.drawCircle(
+        center,
+        radius,
+        Paint()
+          ..shader = RadialGradient(
+            colors: [
+              const Color(0xFFE8FFD0).withValues(alpha: 0.16),
+              Colors.transparent,
+            ],
+          ).createShader(Rect.fromCircle(center: center, radius: radius)),
+      );
+    }
+    final rect = Offset.zero & size;
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(0, -0.1),
+          radius: 0.6,
+          colors: [WK.accent.withValues(alpha: 0.10), Colors.transparent],
+        ).createShader(rect),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _BrandMark extends StatelessWidget {
+  const _BrandMark({this.size = 82});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size * 1.12,
+      decoration: BoxDecoration(
+        color: WK.accent,
+        borderRadius: BorderRadius.only(
+          topLeft: Radius.circular(size * 0.24),
+          topRight: Radius.circular(size * 0.24),
+          bottomLeft: Radius.circular(size * 0.42),
+          bottomRight: Radius.circular(size * 0.42),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: WK.accent.withValues(alpha: 0.3),
+            blurRadius: size * 0.4,
+          ),
+        ],
+      ),
+      child: Center(
         child: Text(
           'W',
-          style: TextStyle(
-            color: Color(0xFF0B2518),
-            fontSize: 44,
-            fontWeight: FontWeight.w900,
-            fontStyle: FontStyle.italic,
-            height: 1,
-          ),
+          style: WK.display(size * 0.62, color: WK.onAccent, height: 1),
         ),
       ),
     );
@@ -333,48 +604,55 @@ class _MenuButton extends StatelessWidget {
     required this.icon,
     required this.onPressed,
     this.isPrimary = false,
+    this.compact = false,
   });
 
   final String label;
   final IconData icon;
   final VoidCallback onPressed;
   final bool isPrimary;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
-    final foreground = isPrimary ? const Color(0xFF0A2116) : Colors.white;
+    final foreground = isPrimary ? WK.onAccent : WK.ink;
     return SizedBox(
       width: double.infinity,
-      height: 58,
+      height: compact ? 48 : 58,
       child: FilledButton(
         onPressed: onPressed,
         style: FilledButton.styleFrom(
           backgroundColor: isPrimary
-              ? const Color(0xFFC8FF4D)
-              : Colors.white.withValues(alpha: 0.075),
+              ? WK.accent
+              : WK.surface.withValues(alpha: compact ? 0.5 : 0.9),
           foregroundColor: foreground,
           elevation: 0,
+          shadowColor: Colors.transparent,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(15),
+            borderRadius: BorderRadius.circular(18),
             side: isPrimary
                 ? BorderSide.none
-                : BorderSide(color: Colors.white.withValues(alpha: 0.1)),
+                : const BorderSide(color: WK.borderStrong),
           ),
         ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, size: 22),
-            const SizedBox(width: 10),
-            Text(
-              label,
-              style: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 1.1,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: compact ? 18 : 22),
+              const SizedBox(width: 8),
+              Text(
+                label,
+                style: WK.display(
+                  compact ? 16 : 20,
+                  color: foreground,
+                  letterSpacing: 0.6,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
