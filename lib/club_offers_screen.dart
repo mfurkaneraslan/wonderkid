@@ -5,6 +5,8 @@ import 'career/career_save_repository.dart';
 import 'career/offer_generator.dart';
 import 'career_dashboard_screen.dart';
 import 'data/football_repository.dart';
+import 'match/match_simulation.dart';
+import 'widgets/wk_style.dart';
 
 String _formatEuro(int amount) {
   var remaining = amount.toString();
@@ -81,7 +83,7 @@ class _ClubOffersScreenState extends State<ClubOffersScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF071A12),
+      backgroundColor: WK.bg,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
@@ -91,13 +93,9 @@ class _ClubOffersScreenState extends State<ClubOffersScreen> {
           icon: const Icon(Icons.arrow_back_rounded),
           tooltip: 'Geri',
         ),
-        title: const Text(
+        title: Text(
           'KULÜP TEKLİFLERİ',
-          style: TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w800,
-            letterSpacing: 1.3,
-          ),
+          style: WK.display(20, letterSpacing: 1),
         ),
         centerTitle: true,
       ),
@@ -113,18 +111,19 @@ class _ClubOffersScreenState extends State<ClubOffersScreen> {
                 children: [
                   _PlayerSummary(profile: widget.profile),
                   const SizedBox(height: 12),
-                  const Text(
-                    '3 kulüp seni kadrosuna katmak istiyor.',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                    ),
+                  Text(
+                    '${widget.offers.length} KULÜP SENİ İSTİYOR',
+                    style: WK.display(26),
+                  ),
+                  Text(
+                    'Büyük kulüp daha çok kazandırır ama forma rekabeti sertleşir.',
+                    style: WK.body(13, color: WK.muted),
                   ),
                   const SizedBox(height: 10),
                   for (final offer in widget.offers) ...[
                     _OfferCard(
                       offer: offer,
+                      profile: widget.profile,
                       selected: _selectedOffer == offer,
                       onTap: () => setState(() => _selectedOffer = offer),
                     ),
@@ -144,7 +143,7 @@ class _ClubOffersScreenState extends State<ClubOffersScreen> {
             constraints: const BoxConstraints(maxWidth: 440),
             child: SizedBox(
               width: double.infinity,
-              height: 52,
+              height: 56,
               child: FilledButton(
                 key: const Key('acceptOfferButton'),
                 onPressed: _selectedOffer == null ? null : _acceptOffer,
@@ -157,11 +156,16 @@ class _ClubOffersScreenState extends State<ClubOffersScreen> {
                     borderRadius: BorderRadius.circular(16),
                   ),
                 ),
-                child: const Text(
-                  'TEKLİFİ KABUL ET',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 1,
+                child: Text(
+                  _selectedOffer == null
+                      ? 'BİR TEKLİF SEÇ'
+                      : '${_selectedOffer!.club.name.toUpperCase()} İLE İMZALA',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontFamily: WK.displayFont,
+                    fontSize: 19,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
               ),
@@ -244,12 +248,9 @@ class _PlayerSummary extends StatelessWidget {
                   profile.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                  ),
+                  style: WK.display(20),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 2),
                 Text(
                   '${profile.age} yaş  •  ${profile.position}  •  #${profile.shirtNumber}',
                   style: TextStyle(
@@ -269,16 +270,23 @@ class _PlayerSummary extends StatelessWidget {
 class _OfferCard extends StatelessWidget {
   const _OfferCard({
     required this.offer,
+    required this.profile,
     required this.selected,
     required this.onTap,
   });
 
   final ClubOffer offer;
+  final CareerProfile profile;
   final bool selected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final chance = CareerMatchEngine.startingChance(
+      profile: profile,
+      offer: offer,
+      form: 6.5,
+    );
     return Material(
       color: selected
           ? const Color(0xFFC8FF4D).withValues(alpha: 0.08)
@@ -315,18 +323,12 @@ class _OfferCard extends StatelessWidget {
                           offer.club.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w900,
-                          ),
+                          style: WK.display(21, height: 1.1),
                         ),
                         const SizedBox(height: 2),
                         Text(
                           '${offer.league.country} • ${offer.league.name}',
-                          style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.45),
-                            fontSize: 11,
-                          ),
+                          style: WK.body(12, color: WK.muted),
                         ),
                       ],
                     ),
@@ -343,17 +345,18 @@ class _OfferCard extends StatelessWidget {
                   _InfoChip(
                     label: '${_formatEuro(offer.weeklySalaryEuro)} / hafta',
                   ),
+                  _InfoChip(
+                    label: 'İlk 11 şansı %${(chance * 100).round()}',
+                    highlight: chance >= 0.5,
+                  ),
                 ],
               ),
               const SizedBox(height: 9),
               Text(
                 'POZİSYON RAKİPLERİ',
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.38),
-                  fontSize: 9,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 1.1,
-                ),
+                style: WK
+                    .body(10, color: WK.muted, weight: FontWeight.w800)
+                    .copyWith(letterSpacing: 1.1),
               ),
               const SizedBox(height: 5),
               for (final competitor in offer.competitors)
@@ -365,15 +368,16 @@ class _OfferCard extends StatelessWidget {
                         child: Text(
                           competitor.shortName,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 11),
+                          style: WK.body(13),
                         ),
                       ),
                       Text(
                         '${competitor.overall}',
-                        style: const TextStyle(
-                          color: Color(0xFFC8FF4D),
-                          fontSize: 11,
-                          fontWeight: FontWeight.w900,
+                        style: WK.display(
+                          16,
+                          color: competitor.overall > profile.overall
+                              ? WK.danger
+                              : WK.accent,
                         ),
                       ),
                     ],
@@ -444,10 +448,9 @@ class _TeamRating extends StatelessWidget {
         children: [
           Text(
             '$rating',
-            style: TextStyle(
-              color: selected ? const Color(0xFF092115) : Colors.white,
-              fontSize: 14,
-              fontWeight: FontWeight.w900,
+            style: WK.display(
+              20,
+              color: selected ? WK.onAccent : WK.ink,
               height: 1,
             ),
           ),
@@ -469,24 +472,27 @@ class _TeamRating extends StatelessWidget {
 }
 
 class _InfoChip extends StatelessWidget {
-  const _InfoChip({required this.label});
+  const _InfoChip({required this.label, this.highlight = false});
 
   final String label;
+  final bool highlight;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.06),
+        color: highlight
+            ? WK.accent.withValues(alpha: 0.14)
+            : Colors.white.withValues(alpha: 0.06),
         borderRadius: BorderRadius.circular(10),
       ),
       child: Text(
         label,
-        style: TextStyle(
-          color: Colors.white.withValues(alpha: 0.72),
-          fontSize: 10,
-          fontWeight: FontWeight.w700,
+        style: WK.body(
+          12,
+          color: highlight ? WK.accent : WK.ink.withValues(alpha: 0.8),
+          weight: FontWeight.w700,
         ),
       ),
     );

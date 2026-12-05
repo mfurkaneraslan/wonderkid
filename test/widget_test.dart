@@ -253,7 +253,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('KULÜP TEKLİFLERİ'), findsOneWidget);
-    expect(find.text('3 kulüp seni kadrosuna katmak istiyor.'), findsOneWidget);
+    expect(find.text('3 KULÜP SENİ İSTİYOR'), findsOneWidget);
     expect(find.textContaining('forma rekabetini'), findsNothing);
     expect(find.text('1 yıl'), findsNWidgets(3));
     expect(find.textContaining('/ hafta'), findsNWidgets(3));
@@ -371,10 +371,10 @@ void main() {
     expect(find.byKey(const Key('paceTrainingCard')), findsOneWidget);
     expect(find.byKey(const Key('shootingTrainingCard')), findsOneWidget);
     expect(find.byKey(const Key('passingTrainingCard')), findsOneWidget);
+    await tester.drag(find.byType(ListView), const Offset(0, -300));
+    await tester.pumpAndSettle();
     expect(find.byKey(const Key('dribblingTrainingCard')), findsOneWidget);
     expect(find.byKey(const Key('defendingTrainingCard')), findsOneWidget);
-    await tester.drag(find.byType(ListView), const Offset(0, -420));
-    await tester.pumpAndSettle();
     expect(find.byKey(const Key('physicalTrainingCard')), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('teamTab')));

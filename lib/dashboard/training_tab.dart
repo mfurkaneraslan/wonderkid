@@ -69,9 +69,10 @@ class _TrainingTab extends StatelessWidget {
                 attribute.name,
                 goalkeeper: profile.isGoalkeeper,
               ),
+              value: profile.attributeValue(attribute.name),
               subtitle: blockedAttributes.contains(attribute.name)
                   ? 'Geçen hafta çalıştın, bu hafta dinlen'
-                  : null,
+                  : _gameHint(attribute),
               onTap:
                   trainedThisWeek || blockedAttributes.contains(attribute.name)
                   ? null
@@ -148,6 +149,15 @@ class _OverallProgressIndicator extends StatelessWidget {
   }
 }
 
+String _gameHint(TrainingAttribute attribute) => switch (attribute) {
+  TrainingAttribute.pace => 'Refleks • yanan hedefe dokun',
+  TrainingAttribute.shooting => 'Kaydır • 10 hedefi vur',
+  TrainingAttribute.passing => 'Hafıza • deseni tekrar çiz',
+  TrainingAttribute.dribbling => 'Çeviklik • konilerden kaç',
+  TrainingAttribute.defending => 'Kontrol • topları yakala',
+  TrainingAttribute.physical => 'Denge • ibreyi ortada tut',
+};
+
 class _TrainingCard extends StatelessWidget {
   const _TrainingCard({
     super.key,
@@ -155,64 +165,104 @@ class _TrainingCard extends StatelessWidget {
     required this.title,
     required this.onTap,
     this.subtitle,
+    this.value,
   });
 
   final IconData icon;
   final String title;
   final String? subtitle;
+  final double? value;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final enabled = onTap != null;
+    final stat = value;
     return Opacity(
-      opacity: enabled ? 1 : 0.42,
+      opacity: enabled ? 1 : 0.45,
       child: Material(
-        color: Colors.white.withValues(alpha: 0.045),
+        color: WK.surface,
         borderRadius: BorderRadius.circular(18),
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(18),
           child: Container(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
+              border: Border.all(color: WK.border),
             ),
             child: Row(
               children: [
                 Container(
-                  width: 42,
-                  height: 42,
+                  width: 46,
+                  height: 46,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFC8FF4D).withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(13),
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        WK.accent.withValues(alpha: 0.22),
+                        WK.accent.withValues(alpha: 0.06),
+                      ],
+                    ),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: WK.accent.withValues(alpha: 0.3)),
                   ),
-                  child: Icon(icon, color: const Color(0xFFC8FF4D)),
+                  child: Icon(icon, color: WK.accent),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        title,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 15,
-                        ),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              title,
+                              style: WK.display(20, letterSpacing: 0.3),
+                            ),
+                          ),
+                          if (stat != null)
+                            Text(
+                              formatCareerAttribute(stat),
+                              style: WK.display(20, color: WK.accent),
+                            ),
+                        ],
                       ),
-                      if (subtitle != null)
-                        Text(
-                          subtitle!,
-                          style: const TextStyle(color: WK.muted, fontSize: 12),
+                      if (stat != null) ...[
+                        const SizedBox(height: 4),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(4),
+                          child: LinearProgressIndicator(
+                            value: (stat / 99).clamp(0.0, 1.0),
+                            minHeight: 4,
+                            backgroundColor: WK.surfaceLow,
+                            color: WK.accent,
+                          ),
                         ),
+                      ],
+                      if (subtitle != null) ...[
+                        const SizedBox(height: 5),
+                        Text(subtitle!, style: WK.body(12, color: WK.muted)),
+                      ],
                     ],
                   ),
                 ),
-                Icon(
-                  enabled ? Icons.play_arrow_rounded : Icons.lock_rounded,
-                  color: const Color(0xFFC8FF4D),
+                const SizedBox(width: 12),
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: enabled ? WK.accent : WK.surfaceLow,
+                  ),
+                  child: Icon(
+                    enabled ? Icons.play_arrow_rounded : Icons.lock_rounded,
+                    color: enabled ? WK.onAccent : WK.muted,
+                    size: 20,
+                  ),
                 ),
               ],
             ),
