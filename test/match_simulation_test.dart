@@ -326,15 +326,19 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
     expect(find.byKey(const Key('decisionPanel')), findsOneWidget);
-    expect(find.text("3'"), findsOneWidget);
+    expect(find.byKey(const Key('decisionPitch')), findsOneWidget);
+    expect(find.byKey(const Key('decisionPlayerMarker')), findsOneWidget);
+    String clock() =>
+        tester.widget<Text>(find.byKey(const Key('matchMinute'))).data!;
+    expect(clock(), "3'");
     // Karar beklenirken maç saati ilerlemez.
     await tester.pump(const Duration(seconds: 2));
-    expect(find.text("3'"), findsOneWidget);
+    expect(clock(), "3'");
 
     await tester.tap(find.byKey(const Key('decision_pass')));
     await tester.pump();
     expect(find.byKey(const Key('decisionResult')), findsOneWidget);
-    await tester.pump(const Duration(milliseconds: 1700));
+    await tester.pump(const Duration(milliseconds: 1900));
     expect(find.byKey(const Key('decisionPanel')), findsNothing);
 
     await tester.tap(find.byKey(const Key('skipToEndButton')));

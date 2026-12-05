@@ -503,4 +503,60 @@ void main() {
     );
     expect(tester.widget<InkWell>(paceInkWell).onTap, isNull);
   });
+
+  testWidgets('dashboard fits a phone screen and returns to the main menu', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final profile = CareerProfile.create(
+      name: 'Furkan Eraslan',
+      nationality: 'Türkiye',
+      shirtNumber: 7,
+      position: 'ST',
+    );
+    const club = CareerClub(
+      id: 1,
+      name: 'Wonderkid FC',
+      rating: 72,
+      playerCount: 25,
+    );
+    const opponent = CareerClub(
+      id: 2,
+      name: 'Rakip FC',
+      rating: 71,
+      playerCount: 25,
+    );
+    const league = CareerLeague(
+      id: 68,
+      name: 'Süper Lig',
+      country: 'Türkiye',
+      clubs: [club, opponent],
+    );
+    const offer = ClubOffer(
+      club: club,
+      league: league,
+      competitors: [_topCompetitor, _lowerCompetitor],
+      role: 'Rotasyon',
+      contractYears: 1,
+      weeklySalaryEuro: 9000,
+    );
+    await tester.pumpWidget(
+      WonderkidApp(
+        home: CareerDashboardScreen(profile: profile, offer: offer),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('overviewFitted')), findsOneWidget);
+    final button = tester.getRect(find.byKey(const Key('playNextMatchButton')));
+    expect(button.bottom, lessThanOrEqualTo(844));
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byKey(const Key('backToMenuButton')));
+    await tester.pumpAndSettle();
+    expect(find.text('YENİ KARİYER'), findsOneWidget);
+    expect(find.byKey(const Key('careerDashboard')), findsNothing);
+  });
 }

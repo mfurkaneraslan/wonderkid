@@ -667,6 +667,44 @@ extension MatchDecisionChoiceLabel on MatchDecisionChoice {
   };
 }
 
+/// Karar anında oyuncunun sahadaki konumu. x: 0 kendi kale çizgisi,
+/// 1 rakip kale çizgisi. y: 0 sol taç, 1 sağ taç.
+class DecisionSpot {
+  const DecisionSpot({required this.x, required this.y, this.step = 0});
+
+  final double x;
+  final double y;
+  final int step;
+
+  bool get isWide => y < 0.22 || y > 0.78;
+  bool get oneOnOne => x >= 0.91;
+  bool get inBox => x >= 0.83 && !isWide;
+
+  String get zoneLabel {
+    if (oneOnOne) return 'Kaleciyle karşı karşıya';
+    if (inBox) return 'Ceza sahası içi';
+    final side = y < 0.5 ? 'Sol' : 'Sağ';
+    if (x >= 0.7) return isWide ? '$side kanat, son bölge' : 'Ceza sahası önü';
+    if (x >= 0.5) return isWide ? '$side kanat' : 'Rakip yarı saha';
+    return isWide ? '$side bek bölgesi' : 'Orta saha';
+  }
+
+  /// Başarılı çalımdan sonra oyuncu kaleye doğru ilerler.
+  DecisionSpot advance(Random random) {
+    if (inBox || x >= 0.8) {
+      return DecisionSpot(
+        x: 0.93,
+        y: 0.44 + random.nextDouble() * 0.12,
+        step: step + 1,
+      );
+    }
+    final nextX = (x + 0.14 + random.nextDouble() * 0.06).clamp(0.0, 0.88);
+    var nextY = y;
+    if (nextX >= 0.72) nextY = y + (0.5 - y) * 0.55;
+    return DecisionSpot(x: nextX, y: nextY, step: step + 1);
+  }
+}
+
 class MatchDecisionResult {
   const MatchDecisionResult({
     required this.choice,
@@ -680,6 +718,7 @@ class MatchDecisionResult {
     this.shot = false,
     this.turnover = false,
     this.save = false,
+    this.nextSpot,
   });
 
   final MatchDecisionChoice choice;
@@ -693,9 +732,14 @@ class MatchDecisionResult {
   final bool shot;
   final bool turnover;
   final bool save;
+
+  /// Doluysa hücum devam ediyor: oyuncu bu noktadan yeni bir karar verir.
+  final DecisionSpot? nextSpot;
+
+  bool get continues => nextSpot != null;
 }
 
-/// Maç içi karar anları. Sonuç kariyer seed'i, dakika ve seçimle
+/// Maç içi karar anları. Sonuç kariyer seed'i, dakika, konum ve seçimle
 /// deterministik üretilir; aynı seçim aynı sonucu verir.
 class MatchDecisionEngine {
   static bool isGoalkeeper(CareerProfile profile) => profile.position == 'GK';
@@ -713,9 +757,54 @@ class MatchDecisionEngine {
           MatchDecisionChoice.dribble,
         ];
 
-  static String prompt(CareerProfile profile) => isGoalkeeper(profile)
-      ? 'Rakip forvet karşı karşıya! Ne yapacaksın?'
-      : 'Top ayağında, ceza sahasına yakınsın. Ne yapacaksın?';
+  /// Karar anının başladığı nokta, oyuncunun mevkisine göre.
+  static DecisionSpot startSpot({
+    required CareerProfile profile,
+    required CareerMatchSimulation simulation,
+    required int minute,
+  }) {
+    final random = Random(
+      profile.seed ^ (simulation.fixture.week * 389) ^ (minute * 53),
+    );
+    double between(double a, double b) => a + random.nextDouble() * (b - a);
+    final side = random.nextBool();
+    return switch (profile.position) {
+      'GK' => DecisionSpot(x: between(0.1, 0.17), y: between(0.36, 0.64)),
+      'ST' => DecisionSpot(x: between(0.7, 0.8), y: between(0.35, 0.65)),
+      'LW' => DecisionSpot(x: between(0.62, 0.74), y: between(0.08, 0.16)),
+      'RW' => DecisionSpot(x: between(0.62, 0.74), y: between(0.84, 0.92)),
+      'LM' => DecisionSpot(x: between(0.5, 0.62), y: between(0.08, 0.16)),
+      'RM' => DecisionSpot(x: between(0.5, 0.62), y: between(0.84, 0.92)),
+      'CAM' => DecisionSpot(x: between(0.6, 0.7), y: between(0.35, 0.65)),
+      'CM' => DecisionSpot(x: between(0.5, 0.6), y: between(0.3, 0.7)),
+      'LB' => DecisionSpot(x: between(0.42, 0.55), y: between(0.06, 0.14)),
+      'RB' => DecisionSpot(x: between(0.42, 0.55), y: between(0.86, 0.94)),
+      _ => DecisionSpot(
+        x: between(0.4, 0.52),
+        y: side ? between(0.3, 0.45) : between(0.55, 0.7),
+      ),
+    };
+  }
+
+  static String prompt(CareerProfile profile, [DecisionSpot? spot]) {
+    if (isGoalkeeper(profile)) return 'Rakip forvet karşı karşıya!';
+    if (spot == null) return 'Top ayağında. Ne yapacaksın?';
+    return spot.step == 0 ? 'Top sana geldi!' : 'Hücum devam ediyor!';
+  }
+
+  static double _shotBase(DecisionSpot spot) {
+    if (spot.oneOnOne) return 0.46;
+    if (spot.inBox) return 0.26;
+    if (spot.x >= 0.7) return spot.isWide ? 0.07 : 0.13;
+    return 0.03;
+  }
+
+  static double _assistBase(DecisionSpot spot) {
+    if (spot.oneOnOne || spot.inBox) return 0.5;
+    if (spot.x >= 0.7) return 0.36;
+    if (spot.x >= 0.5) return 0.18;
+    return 0.08;
+  }
 
   static MatchDecisionResult resolve({
     required CareerProfile profile,
@@ -723,11 +812,16 @@ class MatchDecisionEngine {
     required int minute,
     required MatchDecisionChoice choice,
     required String teammate,
+    DecisionSpot? spot,
   }) {
+    final at =
+        spot ??
+        startSpot(profile: profile, simulation: simulation, minute: minute);
     final random = Random(
       profile.seed ^
           (simulation.fixture.week * 977) ^
           (minute * 131) ^
+          (at.step * 7919) ^
           choice.index,
     );
     final opponent = simulation.fixture.opponent.rating;
@@ -735,8 +829,11 @@ class MatchDecisionEngine {
     final name = profile.name;
     switch (choice) {
       case MatchDecisionChoice.shoot:
-        final chance = (0.18 + (profile.shooting - 60) / 100 - difficulty)
-            .clamp(0.08, 0.6);
+        final chance =
+            (_shotBase(at) + (profile.shooting - 60) / 100 - difficulty).clamp(
+              0.02,
+              0.75,
+            );
         if (random.nextDouble() < chance) {
           return MatchDecisionResult(
             choice: choice,
@@ -744,15 +841,19 @@ class MatchDecisionEngine {
             userGoal: true,
             teamGoal: true,
             shot: true,
-            description: '$name sert vurdu ve ağları havalandırdı!',
+            description: at.x < 0.7
+                ? '$name uzaktan denedi... İnanılmaz bir gol!'
+                : '$name sert vurdu ve ağları havalandırdı!',
           );
         }
         return MatchDecisionResult(
           choice: choice,
           success: false,
           shot: true,
-          ratingDelta: -0.05,
-          description: '$name vurdu, kaleci son anda çeldi.',
+          ratingDelta: at.x < 0.7 ? -0.12 : -0.05,
+          description: at.x < 0.7
+              ? '$name çok uzaktan vurdu, top auta gitti.'
+              : '$name vurdu, kaleci son anda çeldi.',
         );
       case MatchDecisionChoice.pass:
         final chance = (0.55 + (profile.passing - 60) / 90 - difficulty).clamp(
@@ -760,16 +861,16 @@ class MatchDecisionEngine {
           0.9,
         );
         if (random.nextDouble() < chance) {
-          final converted = random.nextDouble() < 0.4;
+          final converted = random.nextDouble() < _assistBase(at);
           return MatchDecisionResult(
             choice: choice,
             success: true,
             userAssist: converted,
             teamGoal: converted,
-            ratingDelta: converted ? 0 : 0.15,
+            ratingDelta: converted ? 0 : 0.12,
             description: converted
                 ? '$name harika bir pas çıkardı, $teammate golü attı!'
-                : '$name kilit pası verdi, $teammate son anda kaçırdı.',
+                : '$name pasını verdi, $teammate pozisyonu değerlendiremedi.',
           );
         }
         return MatchDecisionResult(
@@ -780,22 +881,42 @@ class MatchDecisionEngine {
           description: '$name pas atmak istedi ama rakip araya girdi.',
         );
       case MatchDecisionChoice.dribble:
-        final chance = (0.5 + (profile.dribbling - 60) / 80 - difficulty).clamp(
-          0.2,
-          0.88,
-        );
+        final keeperBonus = at.oneOnOne ? -0.08 : 0.0;
+        final chance =
+            (0.5 + keeperBonus + (profile.dribbling - 60) / 80 - difficulty)
+                .clamp(0.2, 0.88);
         if (random.nextDouble() < chance) {
-          final penalty = random.nextDouble() < 0.18;
+          if (at.oneOnOne) {
+            return MatchDecisionResult(
+              choice: choice,
+              success: true,
+              userGoal: true,
+              teamGoal: true,
+              shot: true,
+              ratingDelta: 0.2,
+              description: '$name kaleciyi de geçti, boş kaleye gol!',
+            );
+          }
+          if (at.inBox && random.nextDouble() < 0.2) {
+            return MatchDecisionResult(
+              choice: choice,
+              success: true,
+              userGoal: true,
+              teamGoal: true,
+              shot: true,
+              ratingDelta: 0.1,
+              description: '$name ceza sahasında düşürüldü, penaltıyı attı!',
+            );
+          }
+          final next = at.advance(random);
           return MatchDecisionResult(
             choice: choice,
             success: true,
-            userGoal: penalty,
-            teamGoal: penalty,
-            shot: penalty,
-            ratingDelta: penalty ? 0.1 : 0.35,
-            description: penalty
-                ? '$name iki kişiyi geçti, penaltı kazandı ve golü attı!'
-                : '$name rakibini çalımla geçti, tribünler ayakta!',
+            ratingDelta: 0.2,
+            nextSpot: next,
+            description: next.oneOnOne
+                ? '$name son adamı da geçti, kaleciyle karşı karşıya!'
+                : '$name rakibini geçti, kaleye doğru ilerliyor!',
           );
         }
         return MatchDecisionResult(
@@ -803,7 +924,9 @@ class MatchDecisionEngine {
           success: false,
           turnover: true,
           ratingDelta: -0.2,
-          description: '$name çalım denedi ama topu kaptırdı.',
+          description: at.oneOnOne
+              ? '$name kaleciyi geçmek istedi, kaleci topu kaptı.'
+              : '$name çalım denedi ama topu kaptırdı.',
         );
       case MatchDecisionChoice.diveLeft:
       case MatchDecisionChoice.stayCentre:

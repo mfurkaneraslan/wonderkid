@@ -51,6 +51,8 @@ class _MatchSimulationScreenState extends State<MatchSimulationScreen> {
   late int _speed;
   int? _pendingDecision;
   MatchDecisionResult? _decisionResult;
+  DecisionSpot? _decisionSpot;
+  final _decisionTrail = <DecisionSpot>[];
   final _resolvedDecisions = <int>{};
   late final MatchAudioController _audioController;
 
@@ -113,6 +115,12 @@ class _MatchSimulationScreenState extends State<MatchSimulationScreen> {
       if (decision) {
         _pendingDecision = nextMinute;
         _decisionResult = null;
+        _decisionSpot = MatchDecisionEngine.startSpot(
+          profile: widget.profile,
+          simulation: _simulation,
+          minute: nextMinute,
+        );
+        _decisionTrail.clear();
       }
     });
     if (playerEnters) {
@@ -166,6 +174,7 @@ class _MatchSimulationScreenState extends State<MatchSimulationScreen> {
       minute: minute,
       choice: choice,
       teammate: teammate,
+      spot: _decisionSpot,
     );
     final updated = MatchDecisionEngine.apply(
       simulation: _simulation,
@@ -185,18 +194,36 @@ class _MatchSimulationScreenState extends State<MatchSimulationScreen> {
       _resolvedDecisions.add(minute);
     });
     _decisionTimer?.cancel();
-    _decisionTimer = Timer(const Duration(milliseconds: 1600), () {
-      if (!mounted) return;
-      setState(() {
-        _pendingDecision = null;
-        _decisionResult = null;
+    final next = result.nextSpot;
+    if (next != null) {
+      // Çalım başarılı: oyuncu ilerler ve hemen yeni bir karar gelir.
+      _decisionTimer = Timer(const Duration(milliseconds: 1300), () {
+        if (!mounted) return;
+        setState(() {
+          final current = _decisionSpot;
+          if (current != null) _decisionTrail.add(current);
+          _decisionSpot = next;
+          _decisionResult = null;
+        });
       });
-      if (_minute >= 90) {
-        _finishMatch();
-      } else {
-        _scheduleTick(const Duration(milliseconds: 400));
-      }
+      return;
+    }
+    _decisionTimer = Timer(const Duration(milliseconds: 1800), _closeDecision);
+  }
+
+  void _closeDecision() {
+    if (!mounted) return;
+    setState(() {
+      _pendingDecision = null;
+      _decisionResult = null;
+      _decisionSpot = null;
+      _decisionTrail.clear();
     });
+    if (_minute >= 90) {
+      _finishMatch();
+    } else {
+      _scheduleTick(const Duration(milliseconds: 400));
+    }
   }
 
   void _setSpeed(int speed) {
@@ -209,6 +236,8 @@ class _MatchSimulationScreenState extends State<MatchSimulationScreen> {
     setState(() {
       _pendingDecision = null;
       _decisionResult = null;
+      _decisionSpot = null;
+      _decisionTrail.clear();
     });
     _finishMatch();
   }
@@ -268,124 +297,137 @@ class _MatchSimulationScreenState extends State<MatchSimulationScreen> {
     return Scaffold(
       key: const Key('matchSimulationScreen'),
       backgroundColor: WK.bg,
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480),
-            child: Column(
-              children: [
-                Expanded(
-                  child: ListView(
-                    padding: EdgeInsets.zero,
-                    children: [
-                      _Scoreboard(
-                        simulation: simulation,
-                        leagueName: widget.leagueName,
-                        started: _started,
-                        minute: _minute,
-                        homeGoals: _homeGoals,
-                        awayGoals: _awayGoals,
-                        banner: _buildBanner(simulation),
-                        onBack: _started ? null : () => Navigator.pop(context),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-                        child: _SquadStatusCard(
-                          profile: widget.profile,
-                          simulation: simulation,
-                          started: _started,
-                          minute: _minute,
-                          liveRating: _liveRating,
-                          onPitch: _userOnPitch,
-                        ),
-                      ),
-                      if (_pendingDecision != null)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                          child: _DecisionPanel(
-                            profile: widget.profile,
-                            result: _decisionResult,
-                            onChoose: _decide,
-                          ),
-                        ),
-                      if (_started)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                          child: _MomentumBars(
+      body: Stack(
+        children: [
+          SafeArea(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 480),
+                child: Column(
+                  children: [
+                    Expanded(
+                      child: ListView(
+                        padding: EdgeInsets.zero,
+                        children: [
+                          _Scoreboard(
                             simulation: simulation,
+                            leagueName: widget.leagueName,
+                            started: _started,
                             minute: _minute,
+                            homeGoals: _homeGoals,
+                            awayGoals: _awayGoals,
+                            banner: _buildBanner(simulation),
+                            onBack: _started
+                                ? null
+                                : () => Navigator.pop(context),
                           ),
-                        ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-                        child: _EventPanel(
-                          events: _visibleEvents.reversed.toList(),
-                          userIsHome: simulation.fixture.isHome,
-                          playerName: widget.profile.name,
-                        ),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+                            child: _SquadStatusCard(
+                              profile: widget.profile,
+                              simulation: simulation,
+                              started: _started,
+                              minute: _minute,
+                              liveRating: _liveRating,
+                              onPitch: _userOnPitch,
+                            ),
+                          ),
+                          if (_started)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                              child: _MomentumBars(
+                                simulation: simulation,
+                                minute: _minute,
+                              ),
+                            ),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                            child: _EventPanel(
+                              events: _visibleEvents.reversed.toList(),
+                              userIsHome: simulation.fixture.isHome,
+                              playerName: widget.profile.name,
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                  child: _started
-                      ? Row(
-                          children: [
-                            _SpeedSelector(speed: _speed, onChanged: _setSpeed),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: SizedBox(
-                                height: 54,
-                                child: OutlinedButton(
-                                  key: const Key('skipToEndButton'),
-                                  onPressed: _skipToEnd,
-                                  style: OutlinedButton.styleFrom(
-                                    foregroundColor: WK.ink,
-                                    side: const BorderSide(
-                                      color: WK.borderStrong,
-                                    ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(16),
-                                    ),
-                                  ),
-                                  child: Text(
-                                    'SONUCA ATLA',
-                                    style: WK.display(
-                                      18,
-                                      weight: FontWeight.w700,
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                      child: _started
+                          ? Row(
+                              children: [
+                                _SpeedSelector(
+                                  speed: _speed,
+                                  onChanged: _setSpeed,
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: SizedBox(
+                                    height: 54,
+                                    child: OutlinedButton(
+                                      key: const Key('skipToEndButton'),
+                                      onPressed: _skipToEnd,
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: WK.ink,
+                                        side: const BorderSide(
+                                          color: WK.borderStrong,
+                                        ),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            16,
+                                          ),
+                                        ),
+                                      ),
+                                      child: Text(
+                                        'SONUCA ATLA',
+                                        style: WK.display(
+                                          18,
+                                          weight: FontWeight.w700,
+                                        ),
+                                      ),
                                     ),
                                   ),
                                 ),
+                              ],
+                            )
+                          : SizedBox(
+                              width: double.infinity,
+                              height: 56,
+                              child: FilledButton.icon(
+                                key: const Key('matchPrimaryButton'),
+                                onPressed: _startMatch,
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: WK.accent,
+                                  foregroundColor: WK.onAccent,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(17),
+                                  ),
+                                ),
+                                icon: const Icon(Icons.play_arrow_rounded),
+                                label: Text(
+                                  'MAÇI BAŞLAT',
+                                  style: WK.display(20, color: WK.onAccent),
+                                ),
                               ),
                             ),
-                          ],
-                        )
-                      : SizedBox(
-                          width: double.infinity,
-                          height: 56,
-                          child: FilledButton.icon(
-                            key: const Key('matchPrimaryButton'),
-                            onPressed: _startMatch,
-                            style: FilledButton.styleFrom(
-                              backgroundColor: WK.accent,
-                              foregroundColor: WK.onAccent,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(17),
-                              ),
-                            ),
-                            icon: const Icon(Icons.play_arrow_rounded),
-                            label: Text(
-                              'MAÇI BAŞLAT',
-                              style: WK.display(20, color: WK.onAccent),
-                            ),
-                          ),
-                        ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
-        ),
+          if (_pendingDecision != null && _decisionSpot != null)
+            Positioned.fill(
+              child: _DecisionModal(
+                profile: widget.profile,
+                minute: _pendingDecision!,
+                spot: _decisionSpot!,
+                trail: List.unmodifiable(_decisionTrail),
+                result: _decisionResult,
+                onChoose: _decide,
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -706,99 +748,416 @@ class _SquadStatusCard extends StatelessWidget {
   }
 }
 
-class _DecisionPanel extends StatelessWidget {
-  const _DecisionPanel({
+class _DecisionModal extends StatelessWidget {
+  const _DecisionModal({
     required this.profile,
+    required this.minute,
+    required this.spot,
+    required this.trail,
     required this.result,
     required this.onChoose,
   });
 
   final CareerProfile profile;
+  final int minute;
+  final DecisionSpot spot;
+  final List<DecisionSpot> trail;
   final MatchDecisionResult? result;
   final ValueChanged<MatchDecisionChoice> onChoose;
 
   @override
   Widget build(BuildContext context) {
     final outcome = result;
-    return Container(
-      key: const Key('decisionPanel'),
-      padding: const EdgeInsets.all(14),
-      decoration: WK.card(
-        color: WK.surfaceHigh,
-        borderColor: WK.accent,
-        radius: 20,
-      ),
-      child: outcome == null
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('KARAR ANI', style: WK.display(18, color: WK.accent)),
-                const SizedBox(height: 4),
-                Text(
-                  MatchDecisionEngine.prompt(profile),
-                  style: WK.body(15, weight: FontWeight.w700),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    for (final choice in MatchDecisionEngine.choicesFor(
-                      profile,
-                    )) ...[
-                      if (choice !=
-                          MatchDecisionEngine.choicesFor(profile).first)
-                        const SizedBox(width: 8),
-                      Expanded(
-                        child: SizedBox(
-                          height: 48,
-                          child: FilledButton(
-                            key: Key('decision_${choice.name}'),
-                            onPressed: () => onChoose(choice),
-                            style: FilledButton.styleFrom(
-                              backgroundColor: WK.accent,
-                              foregroundColor: WK.onAccent,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                            ),
-                            child: Text(
-                              choice.label,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
+    final isGoalkeeper = MatchDecisionEngine.isGoalkeeper(profile);
+    final choices = MatchDecisionEngine.choicesFor(profile);
+    return ColoredBox(
+      color: const Color(0xB3030C08),
+      child: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 380),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              child: Container(
+                key: const Key('decisionPanel'),
+                padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+                decoration: BoxDecoration(
+                  color: WK.surfaceHigh,
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(color: WK.accent, width: 1.4),
+                  boxShadow: const [
+                    BoxShadow(color: Color(0x55C8FF4D), blurRadius: 30),
                   ],
                 ),
-              ],
-            )
-          : Row(
-              children: [
-                Icon(
-                  outcome.success
-                      ? Icons.check_circle_rounded
-                      : Icons.cancel_rounded,
-                  color: outcome.success ? WK.accent : WK.danger,
-                  size: 30,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Text(
+                          'KARAR ANI',
+                          style: WK.display(18, color: WK.accent),
+                        ),
+                        if (spot.step > 0) ...[
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: WK.accent.withValues(alpha: 0.16),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              'ATAK ${spot.step + 1}',
+                              key: const Key('decisionStep'),
+                              style: WK.display(12, color: WK.accent),
+                            ),
+                          ),
+                        ],
+                        const Spacer(),
+                        Text(
+                          "$minute'",
+                          style: WK.display(18, color: WK.muted),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    _MiniPitch(
+                      spot: spot,
+                      trail: trail,
+                      goalkeeper: isGoalkeeper,
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Icon(
+                          isGoalkeeper
+                              ? Icons.sports_handball_rounded
+                              : Icons.place_rounded,
+                          color: WK.accent,
+                          size: 18,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            isGoalkeeper
+                                ? MatchDecisionEngine.prompt(profile, spot)
+                                : spot.zoneLabel,
+                            key: const Key('decisionZone'),
+                            style: WK.body(15, weight: FontWeight.w800),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 180),
+                      child: outcome == null
+                          ? Row(
+                              key: ValueKey('choices_${spot.step}'),
+                              children: [
+                                for (final choice in choices) ...[
+                                  if (choice != choices.first)
+                                    const SizedBox(width: 8),
+                                  Expanded(
+                                    child: SizedBox(
+                                      height: 50,
+                                      child: FilledButton(
+                                        key: Key('decision_${choice.name}'),
+                                        onPressed: () => onChoose(choice),
+                                        style: FilledButton.styleFrom(
+                                          backgroundColor: WK.accent,
+                                          foregroundColor: WK.onAccent,
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 6,
+                                          ),
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(
+                                              14,
+                                            ),
+                                          ),
+                                        ),
+                                        child: Text(
+                                          choice.label,
+                                          textAlign: TextAlign.center,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w900,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            )
+                          : Container(
+                              key: ValueKey('result_${spot.step}'),
+                              constraints: const BoxConstraints(minHeight: 50),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 8,
+                              ),
+                              decoration: BoxDecoration(
+                                color: (outcome.success ? WK.accent : WK.danger)
+                                    .withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    outcome.continues
+                                        ? Icons.fast_forward_rounded
+                                        : outcome.success
+                                        ? Icons.check_circle_rounded
+                                        : Icons.cancel_rounded,
+                                    color: outcome.success
+                                        ? WK.accent
+                                        : WK.danger,
+                                    size: 26,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(
+                                      outcome.description,
+                                      key: const Key('decisionResult'),
+                                      style: WK.body(
+                                        14,
+                                        weight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    outcome.description,
-                    key: const Key('decisionResult'),
-                    style: WK.body(15, weight: FontWeight.w700),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Karar anında sahanın küçük bir görünümü; hücum yönü sağa doğru.
+class _MiniPitch extends StatelessWidget {
+  const _MiniPitch({
+    required this.spot,
+    required this.trail,
+    required this.goalkeeper,
+  });
+
+  final DecisionSpot spot;
+  final List<DecisionSpot> trail;
+  final bool goalkeeper;
+
+  @override
+  Widget build(BuildContext context) {
+    return AspectRatio(
+      key: const Key('decisionPitch'),
+      aspectRatio: 1.6,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(14),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final width = constraints.maxWidth;
+            final height = constraints.maxHeight;
+            const marker = 22.0;
+            Offset at(DecisionSpot s) => Offset(s.x * width, s.y * height);
+            final position = at(spot);
+            return Stack(
+              children: [
+                Positioned.fill(
+                  child: CustomPaint(
+                    painter: _MiniPitchPainter(
+                      trail: [for (final s in trail) at(s), position],
+                      goalkeeper: goalkeeper,
+                    ),
                   ),
                 ),
+                Positioned(
+                  right: 8,
+                  bottom: 5,
+                  child: Text(
+                    goalkeeper ? '◀ RAKİP HÜCUMU' : 'HÜCUM ▶',
+                    style: WK.display(
+                      11,
+                      color: Colors.white.withValues(alpha: 0.55),
+                    ),
+                  ),
+                ),
+                if (goalkeeper)
+                  Positioned(
+                    left: width * 0.025 - 9,
+                    top: height * 0.5 - 9,
+                    child: const _PitchMarker(
+                      size: 18,
+                      color: WK.accent,
+                      label: 'SEN',
+                    ),
+                  ),
+                AnimatedPositioned(
+                  duration: const Duration(milliseconds: 650),
+                  curve: Curves.easeOutCubic,
+                  left: position.dx - marker / 2,
+                  top: position.dy - marker / 2,
+                  child: goalkeeper
+                      ? const _PitchMarker(
+                          size: marker,
+                          color: WK.danger,
+                          label: '',
+                        )
+                      : const _PitchMarker(
+                          key: Key('decisionPlayerMarker'),
+                          size: marker,
+                          color: WK.accent,
+                          label: 'SEN',
+                        ),
+                ),
               ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _PitchMarker extends StatelessWidget {
+  const _PitchMarker({
+    super.key,
+    required this.size,
+    required this.color,
+    required this.label,
+  });
+
+  final double size;
+  final Color color;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: color,
+        shape: BoxShape.circle,
+        border: Border.all(color: Colors.white, width: 2),
+        boxShadow: [
+          BoxShadow(color: color.withValues(alpha: 0.7), blurRadius: 14),
+        ],
+      ),
+      child: label.isEmpty
+          ? null
+          : FittedBox(
+              child: Padding(
+                padding: const EdgeInsets.all(3),
+                child: Text(
+                  label,
+                  style: const TextStyle(
+                    color: WK.onAccent,
+                    fontWeight: FontWeight.w900,
+                    fontSize: 8,
+                  ),
+                ),
+              ),
             ),
     );
   }
+}
+
+class _MiniPitchPainter extends CustomPainter {
+  const _MiniPitchPainter({required this.trail, required this.goalkeeper});
+
+  final List<Offset> trail;
+  final bool goalkeeper;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    const stripes = 8;
+    for (var i = 0; i < stripes; i++) {
+      canvas.drawRect(
+        Rect.fromLTWH(w / stripes * i, 0, w / stripes, h),
+        Paint()
+          ..color = i.isEven
+              ? const Color(0xFF15633A)
+              : const Color(0xFF125833),
+      );
+    }
+    final line = Paint()
+      ..color = Colors.white.withValues(alpha: 0.6)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4;
+    canvas.drawRect(Rect.fromLTWH(3, 3, w - 6, h - 6), line);
+    canvas.drawLine(Offset(w / 2, 3), Offset(w / 2, h - 3), line);
+    canvas.drawCircle(Offset(w / 2, h / 2), h * 0.16, line);
+    final boxDepth = w * 0.17;
+    final boxTop = h * 0.22;
+    final sixDepth = w * 0.06;
+    final sixTop = h * 0.37;
+    canvas.drawRect(Rect.fromLTWH(3, boxTop, boxDepth, h - boxTop * 2), line);
+    canvas.drawRect(
+      Rect.fromLTWH(w - 3 - boxDepth, boxTop, boxDepth, h - boxTop * 2),
+      line,
+    );
+    canvas.drawRect(Rect.fromLTWH(3, sixTop, sixDepth, h - sixTop * 2), line);
+    canvas.drawRect(
+      Rect.fromLTWH(w - 3 - sixDepth, sixTop, sixDepth, h - sixTop * 2),
+      line,
+    );
+    final goal = Paint()..color = Colors.white.withValues(alpha: 0.85);
+    canvas.drawRect(Rect.fromLTWH(0, h * 0.43, 3, h * 0.14), goal);
+    canvas.drawRect(Rect.fromLTWH(w - 3, h * 0.43, 3, h * 0.14), goal);
+
+    if (!goalkeeper && trail.isNotEmpty) {
+      // Hedef kaleye doğru kesikli bir hücum çizgisi.
+      final target = Offset(w - 3, h / 2);
+      final from = trail.last;
+      final dash = Paint()
+        ..color = const Color(0x88C8FF4D)
+        ..strokeWidth = 1.6;
+      final distance = (target - from).distance;
+      final direction = (target - from) / distance;
+      for (var d = 16.0; d < distance - 4; d += 9) {
+        canvas.drawLine(
+          from + direction * d,
+          from + direction * min(d + 4, distance),
+          dash,
+        );
+      }
+    }
+    if (trail.length > 1) {
+      final path = Path()..moveTo(trail.first.dx, trail.first.dy);
+      for (final point in trail.skip(1)) {
+        path.lineTo(point.dx, point.dy);
+      }
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = WK.accent
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.4
+          ..strokeCap = StrokeCap.round,
+      );
+      for (final point in trail.take(trail.length - 1)) {
+        canvas.drawCircle(point, 3.5, Paint()..color = WK.accent);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _MiniPitchPainter oldDelegate) =>
+      oldDelegate.trail.length != trail.length ||
+      oldDelegate.goalkeeper != goalkeeper;
 }
 
 class _SpeedSelector extends StatelessWidget {

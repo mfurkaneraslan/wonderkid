@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -303,6 +304,67 @@ void main() {
       expect(updated.playerGoals, 1);
       expect(updated.playerRating, greaterThan(7.5));
       expect(updated.events.single.minute, 31);
+    });
+
+    test('a successful dribble advances the player and chains a decision', () {
+      final profile = _profile();
+      final fixture = CareerFixtureMatch(
+        week: 3,
+        date: DateTime(2026, 8, 22),
+        opponent: _clubs[1],
+        isHome: true,
+        half: 1,
+      );
+      final simulation = CareerMatchSimulation(
+        fixture: fixture,
+        homeClub: _clubs[0],
+        awayClub: _clubs[1],
+        homeGoals: 0,
+        awayGoals: 0,
+        events: const [],
+        squadStatus: PlayerSquadStatus.starting,
+        entryMinute: 1,
+        exitMinute: 90,
+        playerGoals: 0,
+        playerAssists: 0,
+        playerShots: 0,
+        playerShotsOnTarget: 0,
+        playerTurnovers: 0,
+        playerRating: 6.5,
+        decisionMinutes: const [30],
+      );
+      MatchDecisionResult? chained;
+      DecisionSpot? start;
+      for (var minute = 1; minute <= 90 && chained == null; minute++) {
+        final spot = MatchDecisionEngine.startSpot(
+          profile: profile,
+          simulation: simulation,
+          minute: minute,
+        );
+        final result = MatchDecisionEngine.resolve(
+          profile: profile,
+          simulation: simulation,
+          minute: minute,
+          choice: MatchDecisionChoice.dribble,
+          teammate: 'Arda',
+          spot: spot,
+        );
+        if (result.continues) {
+          chained = result;
+          start = spot;
+        }
+      }
+      expect(chained, isNotNull);
+      final next = chained!.nextSpot!;
+      expect(next.step, start!.step + 1);
+      expect(next.x, greaterThan(start.x));
+      // Her ilerleme kaleye yaklaştırır; en sonunda kaleciyle karşı karşıya.
+      var spot = next;
+      for (var i = 0; i < 6 && !spot.oneOnOne; i++) {
+        spot = spot.advance(Random(i));
+      }
+      expect(spot.oneOnOne, isTrue);
+      expect(spot.zoneLabel, 'Kaleciyle karşı karşıya');
     });
   });
 

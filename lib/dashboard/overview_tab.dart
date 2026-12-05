@@ -8,9 +8,13 @@ class _OverviewTab extends StatelessWidget {
     required this.onOpenStandings,
     required this.onOpenTraining,
     required this.onOpenSettings,
+    required this.onOpenMainMenu,
     required this.onPlayMatch,
     required this.onFinishSeason,
   });
+
+  /// Bu yükseklikten itibaren ana sayfa kaydırmadan ekrana sığdırılır.
+  static const fitHeight = 600.0;
 
   final SavedCareer career;
   final CareerSeasonFixture fixture;
@@ -18,6 +22,7 @@ class _OverviewTab extends StatelessWidget {
   final VoidCallback onOpenStandings;
   final VoidCallback onOpenTraining;
   final VoidCallback onOpenSettings;
+  final VoidCallback onOpenMainMenu;
   final VoidCallback onPlayMatch;
   final VoidCallback onFinishSeason;
 
@@ -31,76 +36,104 @@ class _OverviewTab extends StatelessWidget {
     final position =
         table.indexWhere((row) => row.club.id == career.offer.club.id) + 1;
     final points = table[position - 1].points;
-    return _PageFrame(
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
-        children: [
-          _DashboardHeader(
+    final header = _DashboardHeader(
+      career: career,
+      fixture: fixture,
+      onOpenSettings: onOpenSettings,
+      onOpenMainMenu: onOpenMainMenu,
+    );
+    final matchCard = seasonComplete
+        ? _SeasonCompleteCard(position: position, points: points)
+        : _NextMatchCard(
             career: career,
             fixture: fixture,
-            onOpenSettings: onOpenSettings,
+            table: table,
+            onOpenFixture: onOpenFixture,
+          );
+    final tiles = Row(
+      children: [
+        Expanded(
+          child: _WeeklyTrainingTile(career: career, onTap: onOpenTraining),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: _LeaguePositionTile(
+            position: position,
+            points: points,
+            onTap: onOpenStandings,
           ),
-          const SizedBox(height: 14),
-          _PlayerHero(career: career),
-          const SizedBox(height: 12),
-          if (seasonComplete)
-            _SeasonCompleteCard(position: position, points: points)
-          else
-            _NextMatchCard(
-              career: career,
-              fixture: fixture,
-              table: table,
-              onOpenFixture: onOpenFixture,
-            ),
-          const SizedBox(height: 12),
-          Row(
+        ),
+      ],
+    );
+    final goal = _SeasonGoalStrip(career: career);
+    final button = SizedBox(
+      width: double.infinity,
+      height: 56,
+      child: FilledButton.icon(
+        key: Key(seasonComplete ? 'finishSeasonButton' : 'playNextMatchButton'),
+        onPressed: seasonComplete ? onFinishSeason : onPlayMatch,
+        style: FilledButton.styleFrom(
+          backgroundColor: WK.accent,
+          foregroundColor: WK.onAccent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
+        ),
+        icon: Icon(
+          seasonComplete
+              ? Icons.emoji_events_rounded
+              : Icons.sports_soccer_rounded,
+        ),
+        label: Text(
+          seasonComplete ? 'SEZONU TAMAMLA' : 'MAÇ GÜNÜNE GİT',
+          style: WK.display(20, color: WK.onAccent, letterSpacing: 0.5),
+        ),
+      ),
+    );
+    const gap = SizedBox(height: 10);
+    return _PageFrame(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxHeight >= fitHeight) {
+            // Ekrana sığdır: kalan yükseklik oyuncu kartına gider, buton
+            // her zaman alt menünün hemen üstünde durur.
+            return Padding(
+              key: const Key('overviewFitted'),
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+              child: Column(
+                children: [
+                  header,
+                  gap,
+                  Expanded(child: _PlayerHero(career: career, fill: true)),
+                  gap,
+                  matchCard,
+                  gap,
+                  tiles,
+                  gap,
+                  goal,
+                  const SizedBox(height: 12),
+                  button,
+                ],
+              ),
+            );
+          }
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
             children: [
-              Expanded(
-                child: _WeeklyTrainingTile(
-                  career: career,
-                  onTap: onOpenTraining,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _LeaguePositionTile(
-                  position: position,
-                  points: points,
-                  onTap: onOpenStandings,
-                ),
-              ),
+              header,
+              gap,
+              _PlayerHero(career: career),
+              gap,
+              matchCard,
+              gap,
+              tiles,
+              gap,
+              goal,
+              const SizedBox(height: 12),
+              button,
             ],
-          ),
-          const SizedBox(height: 12),
-          _SeasonGoalStrip(career: career),
-          const SizedBox(height: 14),
-          SizedBox(
-            width: double.infinity,
-            height: 58,
-            child: FilledButton.icon(
-              key: Key(
-                seasonComplete ? 'finishSeasonButton' : 'playNextMatchButton',
-              ),
-              onPressed: seasonComplete ? onFinishSeason : onPlayMatch,
-              style: FilledButton.styleFrom(
-                backgroundColor: WK.accent,
-                foregroundColor: WK.onAccent,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(18),
-                ),
-              ),
-              icon: Icon(
-                seasonComplete
-                    ? Icons.emoji_events_rounded
-                    : Icons.sports_soccer_rounded,
-              ),
-              label: Text(
-                seasonComplete ? 'SEZONU TAMAMLA' : 'MAÇ GÜNÜNE GİT',
-                style: WK.display(20, color: WK.onAccent, letterSpacing: 0.5),
-              ),
-            ),
-          ),
-        ],
+          );
+        },
       ),
     );
   }
@@ -111,11 +144,13 @@ class _DashboardHeader extends StatelessWidget {
     required this.career,
     required this.fixture,
     required this.onOpenSettings,
+    required this.onOpenMainMenu,
   });
 
   final SavedCareer career;
   final CareerSeasonFixture fixture;
   final VoidCallback onOpenSettings;
+  final VoidCallback onOpenMainMenu;
 
   @override
   Widget build(BuildContext context) {
@@ -129,7 +164,19 @@ class _DashboardHeader extends StatelessWidget {
         CareerProgression.sponsorWeekly(career.profile.overall);
     return Row(
       children: [
-        WkClubCrest(clubId: career.offer.club.id, size: 42),
+        IconButton(
+          key: const Key('backToMenuButton'),
+          tooltip: 'Ana menü',
+          onPressed: onOpenMainMenu,
+          visualDensity: VisualDensity.compact,
+          style: IconButton.styleFrom(
+            backgroundColor: WK.surface,
+            side: const BorderSide(color: WK.border),
+          ),
+          icon: const Icon(Icons.menu_rounded, color: WK.ink, size: 20),
+        ),
+        const SizedBox(width: 8),
+        WkClubCrest(clubId: career.offer.club.id, size: 40),
         const SizedBox(width: 10),
         Expanded(
           child: Column(
@@ -197,9 +244,12 @@ class _DashboardHeader extends StatelessWidget {
 const _heroColor = Color(0xFF0F2E20);
 
 class _PlayerHero extends StatelessWidget {
-  const _PlayerHero({required this.career});
+  const _PlayerHero({required this.career, this.fill = false});
 
   final SavedCareer career;
+
+  /// true ise kart, verilen yüksekliği dolduracak şekilde büyür/küçülür.
+  final bool fill;
 
   @override
   Widget build(BuildContext context) {
@@ -211,102 +261,130 @@ class _PlayerHero extends StatelessWidget {
       form: career.form,
     );
     final rival = career.offer.competitors.firstOrNull;
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: _heroColor,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: const Color(0xFF1F5239)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          SizedBox(
-            width: 132,
-            child: FcPlayerCard(profile: profile, backdrop: _heroColor),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Text(
-                      'OVR ${profile.overall + 1}\'e',
-                      style: WK.body(12, color: WK.muted),
+    Widget body(double cardWidth) => Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        SizedBox(
+          width: cardWidth,
+          child: FcPlayerCard(profile: profile, backdrop: _heroColor),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Text(
+                    'OVR ${profile.overall + 1}\'e',
+                    style: WK.body(12, color: WK.muted),
+                  ),
+                  const Spacer(),
+                  Text(
+                    '%${(progress * 100).floor()}',
+                    key: const Key('heroOverallProgress'),
+                    style: WK.body(
+                      12,
+                      color: WK.accent,
+                      weight: FontWeight.w800,
                     ),
-                    const Spacer(),
-                    Text(
-                      '%${(progress * 100).floor()}',
-                      key: const Key('heroOverallProgress'),
-                      style: WK.body(
-                        12,
-                        color: WK.accent,
-                        weight: FontWeight.w800,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 5),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: LinearProgressIndicator(
+                  value: progress,
+                  minHeight: 8,
+                  backgroundColor: WK.surfaceLow,
+                  color: WK.accent,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Form • ${_formLabel(career.form)}',
+                style: WK.body(12, color: WK.muted),
+              ),
+              const SizedBox(height: 5),
+              _FormStrip(ratings: career.recentForm),
+              const SizedBox(height: 12),
+              Container(
+                key: const Key('startingChancePanel'),
+                padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+                decoration: BoxDecoration(
+                  color: WK.surfaceLow,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.trending_up_rounded,
+                      color: WK.accent,
+                      size: 18,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'İlk 11 şansı %${(chance * 100).round()}',
+                            style: WK.body(13, weight: FontWeight.w800),
+                          ),
+                          Text(
+                            rival == null
+                                ? 'Pozisyonunda rakip yok'
+                                : 'Rakip: ${rival.shortName} (${rival.overall})',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: WK.body(11, color: WK.muted),
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 5),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: LinearProgressIndicator(
-                    value: progress,
-                    minHeight: 8,
-                    backgroundColor: WK.surfaceLow,
-                    color: WK.accent,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  'Form • ${_formLabel(career.form)}',
-                  style: WK.body(12, color: WK.muted),
-                ),
-                const SizedBox(height: 5),
-                _FormStrip(ratings: career.recentForm),
-                const SizedBox(height: 12),
-                Container(
-                  key: const Key('startingChancePanel'),
-                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
-                  decoration: BoxDecoration(
-                    color: WK.surfaceLow,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.trending_up_rounded,
-                        color: WK.accent,
-                        size: 18,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'İlk 11 şansı %${(chance * 100).round()}',
-                              style: WK.body(13, weight: FontWeight.w800),
-                            ),
-                            Text(
-                              rival == null
-                                  ? 'Pozisyonunda rakip yok'
-                                  : 'Rakip: ${rival.shortName} (${rival.overall})',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: WK.body(11, color: WK.muted),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ],
+        ),
+      ],
+    );
+    final decoration = BoxDecoration(
+      color: _heroColor,
+      borderRadius: BorderRadius.circular(22),
+      border: Border.all(color: const Color(0xFF1F5239)),
+    );
+    if (!fill) {
+      return Container(
+        padding: const EdgeInsets.all(12),
+        decoration: decoration,
+        child: body(124),
+      );
+    }
+    return Container(
+      key: const Key('playerHero'),
+      padding: const EdgeInsets.all(12),
+      decoration: decoration,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final byHeight = constraints.maxHeight * 1086 / 1460;
+          final maxWidth = constraints.maxWidth * 0.46;
+          final cardWidth = byHeight
+              .clamp(84.0, maxWidth < 200 ? maxWidth : 200.0)
+              .toDouble();
+          // Çok kısa ekranlarda içerik taşmak yerine orantılı küçülür.
+          return Center(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: SizedBox(
+                width: constraints.maxWidth,
+                child: body(cardWidth),
+              ),
+            ),
+          );
+        },
       ),
     );
   }

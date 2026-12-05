@@ -8,6 +8,7 @@ import 'career/fixture_generator.dart';
 import 'career/league_progress.dart';
 import 'career/offer_generator.dart';
 import 'data/football_repository.dart';
+import 'main.dart';
 import 'match/match_simulation.dart';
 import 'match/match_simulation_screen.dart';
 import 'season/season_end_screen.dart';
@@ -142,6 +143,13 @@ class _CareerDashboardScreenState extends State<CareerDashboardScreen> {
         selectedClub: _career.offer.club,
         results: _career.matchResults,
       ),
+    );
+  }
+
+  void _openMainMenu() {
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute<void>(builder: (_) => const HomeScreen()),
+      (_) => false,
     );
   }
 
@@ -356,6 +364,7 @@ class _CareerDashboardScreenState extends State<CareerDashboardScreen> {
         onOpenStandings: _showStandings,
         onOpenTraining: () => setState(() => _selectedIndex = 1),
         onOpenSettings: _openSettings,
+        onOpenMainMenu: _openMainMenu,
         onPlayMatch: _playNextMatch,
         onFinishSeason: _finishSeason,
       ),
