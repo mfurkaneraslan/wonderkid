@@ -50,22 +50,25 @@ class _OverviewTab extends StatelessWidget {
             table: table,
             onOpenFixture: onOpenFixture,
           );
-    final tiles = Row(
-      children: [
-        Expanded(
-          child: _WeeklyTrainingTile(career: career, onTap: onOpenTraining),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: _LeaguePositionTile(
-            position: position,
-            points: points,
-            onTap: onOpenStandings,
-          ),
-        ),
-      ],
+    final clubCard = _ClubCard(
+      career: career,
+      position: position,
+      points: points,
+      played: table[position - 1].played,
+      onTap: onOpenStandings,
     );
-    final goal = _SeasonGoalStrip(career: career);
+    final tiles = IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: _WeeklyTrainingTile(career: career, onTap: onOpenTraining),
+          ),
+          const SizedBox(width: 10),
+          Expanded(child: _SeasonGoalStrip(career: career)),
+        ],
+      ),
+    );
     final button = SizedBox(
       width: double.infinity,
       height: 56,
@@ -104,13 +107,13 @@ class _OverviewTab extends StatelessWidget {
                 children: [
                   header,
                   gap,
+                  clubCard,
+                  gap,
                   Expanded(child: _PlayerHero(career: career, fill: true)),
                   gap,
                   matchCard,
                   gap,
                   tiles,
-                  gap,
-                  goal,
                   const SizedBox(height: 12),
                   button,
                 ],
@@ -122,13 +125,13 @@ class _OverviewTab extends StatelessWidget {
             children: [
               header,
               gap,
+              clubCard,
+              gap,
               _PlayerHero(career: career),
               gap,
               matchCard,
               gap,
               tiles,
-              gap,
-              goal,
               const SizedBox(height: 12),
               button,
             ],
@@ -175,42 +178,23 @@ class _DashboardHeader extends StatelessWidget {
           ),
           icon: const Icon(Icons.home_rounded, color: WK.ink, size: 20),
         ),
-        const SizedBox(width: 8),
-        WkClubCrest(clubId: career.offer.club.id, size: 40),
         const SizedBox(width: 10),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                career.offer.club.name,
+                _monthYear(date),
+                key: const Key('careerDate'),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: WK.display(21, weight: FontWeight.w700, height: 1.05),
+                style: WK.display(19, height: 1.1),
               ),
               const SizedBox(height: 2),
-              Wrap(
-                spacing: 6,
-                children: [
-                  Text(
-                    _monthYear(date),
-                    key: const Key('careerDate'),
-                    style: WK.body(
-                      12,
-                      color: WK.muted,
-                      weight: FontWeight.w700,
-                    ),
-                  ),
-                  Text(
-                    '${fixture.seasonYear} • ${career.currentWeek.clamp(1, fixture.matches.length)}. HAFTA',
-                    key: const Key('careerWeek'),
-                    style: WK.body(
-                      12,
-                      color: WK.accent,
-                      weight: FontWeight.w700,
-                    ),
-                  ),
-                ],
+              Text(
+                '${fixture.seasonYear} • ${career.currentWeek.clamp(1, fixture.matches.length)}. HAFTA',
+                key: const Key('careerWeek'),
+                style: WK.body(12, color: WK.accent, weight: FontWeight.w800),
               ),
             ],
           ),
@@ -776,19 +760,48 @@ class _WeeklyTrainingTile extends StatelessWidget {
   }
 }
 
-class _LeaguePositionTile extends StatelessWidget {
-  const _LeaguePositionTile({
+/// Takım kartı: kulüp, lig sırası, puan ve son 5 maçın sonucu.
+class _ClubCard extends StatelessWidget {
+  const _ClubCard({
+    required this.career,
     required this.position,
     required this.points,
+    required this.played,
     required this.onTap,
   });
 
+  final SavedCareer career;
   final int position;
   final int points;
+  final int played;
   final VoidCallback onTap;
+
+  /// Son 5 maç, eskiden yeniye: 'G', 'B' ya da 'M'.
+  List<String> _lastFive() {
+    final clubId = career.offer.club.id;
+    final games =
+        career.matchResults
+            .where((r) => r.homeClubId == clubId || r.awayClubId == clubId)
+            .toList()
+          ..sort((a, b) => a.week.compareTo(b.week));
+    return [
+      for (final r in games.skip(max(0, games.length - 5)))
+        () {
+          final home = r.homeClubId == clubId;
+          final scored = home ? r.homeGoals : r.awayGoals;
+          final conceded = home ? r.awayGoals : r.homeGoals;
+          return scored > conceded
+              ? 'G'
+              : scored == conceded
+              ? 'B'
+              : 'M';
+        }(),
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {
+    final form = _lastFive();
     return Material(
       color: WK.surface,
       borderRadius: BorderRadius.circular(18),
@@ -797,29 +810,104 @@ class _LeaguePositionTile extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(18),
             border: Border.all(color: WK.border),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Row(
             children: [
-              Text('Lig sırası', style: WK.body(12, color: WK.muted)),
-              const SizedBox(height: 2),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
+              WkClubCrest(clubId: career.offer.club.id, size: 42),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      career.offer.club.name,
+                      key: const Key('clubCardName'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: WK.display(16, height: 1.1),
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        for (var i = 0; i < 5; i++) ...[
+                          if (i > 0) const SizedBox(width: 4),
+                          _FormBadge(result: i < form.length ? form[i] : null),
+                        ],
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            'Son 5 maç',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: WK.body(10.5, color: WK.muted),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text('$position.', style: WK.display(32, height: 1.1)),
-                  const SizedBox(width: 8),
-                  Text('$points puan', style: WK.body(12, color: WK.muted)),
+                  Text(
+                    '$position.',
+                    key: const Key('clubCardPosition'),
+                    style: WK.display(28, color: WK.accent, height: 1),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    '$points puan',
+                    style: WK.body(
+                      11,
+                      color: WK.muted,
+                      weight: FontWeight.w700,
+                    ),
+                  ),
                 ],
               ),
+              const SizedBox(width: 2),
+              const Icon(Icons.chevron_right_rounded, color: WK.muted),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+class _FormBadge extends StatelessWidget {
+  const _FormBadge({required this.result});
+
+  final String? result;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = switch (result) {
+      'G' => WK.accent,
+      'B' => const Color(0xFFB9C4BD),
+      'M' => WK.danger,
+      _ => null,
+    };
+    return Container(
+      width: 20,
+      height: 20,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(6),
+        border: color == null ? Border.all(color: WK.borderStrong) : null,
+      ),
+      child: result == null
+          ? null
+          : Text(result!, style: WK.display(11, color: WK.onAccent, height: 1)),
     );
   }
 }
@@ -834,45 +922,51 @@ class _SeasonGoalStrip extends StatelessWidget {
     final goal = career.activeSeasonGoal;
     final progress = goal.progress(career.seasonStats);
     final ratio = (progress / goal.target).clamp(0.0, 1.0);
+    final met = goal.isMet(career.seasonStats);
     return Container(
       key: const Key('seasonGoalStrip'),
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-      decoration: WK.card(radius: 16),
-      child: Row(
+      padding: const EdgeInsets.all(12),
+      decoration: WK.card(radius: 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Icon(
-            goal.isMet(career.seasonStats)
-                ? Icons.verified_rounded
-                : Icons.flag_rounded,
-            color: WK.gold,
-            size: 20,
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Sezon hedefi: ${goal.label}',
-                  style: WK.body(13, weight: FontWeight.w700),
+          Row(
+            children: [
+              Icon(
+                met ? Icons.verified_rounded : Icons.flag_rounded,
+                color: WK.gold,
+                size: 15,
+              ),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  'Sezon hedefi',
+                  style: WK.body(12, color: WK.muted),
                 ),
-                const SizedBox(height: 5),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(6),
-                  child: LinearProgressIndicator(
-                    value: ratio,
-                    minHeight: 6,
-                    backgroundColor: WK.surfaceLow,
-                    color: WK.gold,
-                  ),
-                ),
-              ],
-            ),
+              ),
+              Text(
+                '$progress/${goal.target}',
+                style: WK.display(15, color: WK.gold),
+              ),
+            ],
           ),
-          const SizedBox(width: 10),
+          const SizedBox(height: 6),
           Text(
-            '$progress/${goal.target}',
-            style: WK.display(18, color: WK.gold, weight: FontWeight.w700),
+            goal.label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: WK.body(13, weight: FontWeight.w800),
+          ),
+          const SizedBox(height: 6),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: LinearProgressIndicator(
+              value: ratio,
+              minHeight: 6,
+              backgroundColor: WK.surfaceLow,
+              color: WK.gold,
+            ),
           ),
         ],
       ),
