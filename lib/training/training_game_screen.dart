@@ -374,9 +374,9 @@ class _TrainingGameScreenState extends State<TrainingGameScreen>
       1.0,
     );
     final difficulty =
-        (0.90 + (elapsedRatio * 1.30)) * _statDifficultyMultiplier;
+        (1.00 + (elapsedRatio * 1.60)) * _statDifficultyMultiplier;
     final driftInterval =
-        (0.70 - (elapsedRatio * 0.25) - (_statDifficultyTier * 0.025)).clamp(
+        (0.62 - (elapsedRatio * 0.25) - (_statDifficultyTier * 0.025)).clamp(
           0.18,
           0.62,
         );
@@ -391,19 +391,19 @@ class _TrainingGameScreenState extends State<TrainingGameScreen>
           nextDrift = nextDrift.isNegative ? -0.48 : 0.48;
         }
         _physicalDrift = nextDrift;
-        _physicalVelocity += _physicalDrift * 0.060 * difficulty;
+        _physicalVelocity += _physicalDrift * 0.075 * difficulty;
       }
 
       final control =
           (_physicalRightHeld ? 1.0 : 0.0) - (_physicalLeftHeld ? 1.0 : 0.0);
-      final outwardPull = _physicalPosition * 0.90 * difficulty;
-      final randomPull = _physicalDrift * 0.50 * difficulty;
+      final outwardPull = _physicalPosition * 0.95 * difficulty;
+      final randomPull = _physicalDrift * 0.60 * difficulty;
       _physicalVelocity +=
-          (outwardPull + randomPull + (control * 3.0)) * deltaSeconds;
-      _physicalVelocity *= 0.985;
+          (outwardPull + randomPull + (control * 2.9)) * deltaSeconds;
+      _physicalVelocity *= 0.988;
       _physicalPosition += _physicalVelocity * deltaSeconds;
 
-      if (_physicalPosition.abs() >= 1.0) {
+      if (_physicalPosition.abs() >= 0.97) {
         fell = true;
         _physicalPosition = 0;
         _physicalVelocity = 0;
@@ -1098,47 +1098,6 @@ class _TrainingGameScreenState extends State<TrainingGameScreen>
     setState(() => _finished = true);
   }
 
-  void _restart() {
-    setState(() {
-      _secondsLeft = _duration;
-      _lives = 3;
-      _score = 0;
-      _finished = false;
-      _hasStarted = false;
-      _countdownValue = null;
-      _lifeLossPaused = false;
-      _exitPromptOpen = false;
-      _allowPop = false;
-      _lastSuccess = null;
-      _shotAnimating = false;
-      _shotHitTarget = null;
-      _shotStartedFromBall = false;
-      _shotTargetVisible = false;
-      _shotDragEnd = null;
-      _shotDestination = Offset.zero;
-      _shotFeedback = null;
-      _passingPattern = [];
-      _passingInput.clear();
-      _passingRevealStep = 0;
-      _passingShowingPattern = false;
-      _passingLocked = false;
-      _passingPointer = null;
-      _physicalPosition = 0;
-      _physicalVelocity = 0;
-      _physicalDrift = 0;
-      _physicalDriftElapsed = 0;
-      _physicalLeftHeld = false;
-      _physicalRightHeld = false;
-      _defendingPlayerX = 0.5;
-      _defendingElapsed = 0;
-      _defendingSpawnElapsed = 0;
-      _defendingWave = 0;
-      _defendingBalls.clear();
-      _nextChallenge(initial: true);
-    });
-    _shotController.reset();
-  }
-
   TrainingResult get _result {
     final grade = switch (widget.attribute) {
       TrainingAttribute.passing => _score >= 4 ? 'A' : 'D',
@@ -1208,7 +1167,6 @@ class _TrainingGameScreenState extends State<TrainingGameScreen>
                 child: _finished
                     ? _ResultView(
                         result: _result,
-                        onRetry: _restart,
                         onFinish: () => _exitTraining(_result),
                       )
                     : !_hasStarted

@@ -443,14 +443,9 @@ class _DribblePlayer extends StatelessWidget {
 }
 
 class _ResultView extends StatelessWidget {
-  const _ResultView({
-    required this.result,
-    required this.onRetry,
-    required this.onFinish,
-  });
+  const _ResultView({required this.result, required this.onFinish});
 
   final TrainingResult result;
-  final VoidCallback onRetry;
   final VoidCallback onFinish;
 
   @override
@@ -566,13 +561,11 @@ class _ResultView extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: 8),
-        TextButton.icon(
-          key: const Key('retryTrainingButton'),
-          onPressed: onRetry,
-          style: TextButton.styleFrom(foregroundColor: WK.ink),
-          icon: const Icon(Icons.refresh_rounded),
-          label: Text('TEKRAR OYNA', style: WK.display(17)),
+        const SizedBox(height: 10),
+        Text(
+          'Her antrenman haftalık bir hakkını kullanır.',
+          textAlign: TextAlign.center,
+          style: WK.body(12, color: WK.muted),
         ),
       ],
     );

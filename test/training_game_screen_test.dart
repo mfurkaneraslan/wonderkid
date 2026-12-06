@@ -149,7 +149,7 @@ void main() {
 
     expect(find.byKey(const Key('trainingResult')), findsOneWidget);
     expect(find.text('ANTRENMAN TAMAMLANDI'), findsOneWidget);
-    expect(find.byKey(const Key('retryTrainingButton')), findsOneWidget);
+    expect(find.byKey(const Key('retryTrainingButton')), findsNothing);
     expect(find.byKey(const Key('finishTrainingButton')), findsOneWidget);
     expect(find.text('Başarılı antrenman!'), findsOneWidget);
     expect(find.textContaining('8 doğru hamle'), findsOneWidget);
