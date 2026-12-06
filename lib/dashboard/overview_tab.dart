@@ -162,6 +162,14 @@ class _DashboardHeader extends StatelessWidget {
       fixture.matches.length - 1,
     );
     final date = fixture.matches[weekIndex].date;
+    // Avrupa maçları hafta içine düşer: başlıkta lig haftası gösterilir.
+    final leagueWeek = fixture.matches
+        .take(weekIndex + 1)
+        .lastWhere(
+          (match) => !match.isEuropean,
+          orElse: () => fixture.matches.first,
+        )
+        .week;
     final weekly =
         career.offer.weeklySalaryEuro +
         CareerProgression.sponsorWeekly(career.profile.overall);
@@ -192,7 +200,7 @@ class _DashboardHeader extends StatelessWidget {
               ),
               const SizedBox(height: 2),
               Text(
-                '${fixture.seasonYear} • ${career.currentWeek.clamp(1, fixture.matches.length)}. HAFTA',
+                '${fixture.seasonYear} • $leagueWeek. HAFTA',
                 key: const Key('careerWeek'),
                 style: WK.body(12, color: WK.accent, weight: FontWeight.w800),
               ),
@@ -490,26 +498,51 @@ class _NextMatchCard extends StatelessWidget {
     );
     int positionOf(CareerClub item) =>
         table.indexWhere((row) => row.club.id == item.id) + 1;
-    final hasPlayed = career.matchResults.isNotEmpty;
+    final hasPlayed = career.matchResults.isNotEmpty && !match.isEuropean;
     return Container(
       key: const Key('nextMatchCard'),
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-      decoration: WK.card(radius: 22),
+      decoration: match.cup == null
+          ? WK.card(radius: 22)
+          : WK.card(
+              radius: 22,
+              color: Color.alphaBlend(
+                cupColor(match.cup!).withValues(alpha: 0.07),
+                WK.surface,
+              ),
+              borderColor: cupColor(match.cup!).withValues(alpha: 0.55),
+            ),
       child: Column(
         children: [
           Row(
             children: [
-              Text(
-                'SIRADAKİ MAÇ',
-                style: WK.display(15, weight: FontWeight.w700),
-              ),
+              if (match.cup != null)
+                WkCupBadge(
+                  key: const Key('nextMatchCupBadge'),
+                  cup: match.cup!,
+                  size: 11,
+                )
+              else
+                Text(
+                  'SIRADAKİ MAÇ',
+                  style: WK.display(15, weight: FontWeight.w700),
+                ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  '${career.offer.league.name} • ${_shortDate(match.date)}',
+                  match.cup != null
+                      ? '${EuroRound.label(match.week)} • ${match.date.day.toString().padLeft(2, '0')}.${match.date.month.toString().padLeft(2, '0')}'
+                      : '${career.offer.league.name} • ${_shortDate(match.date)}',
+                  key: const Key('nextMatchCompetition'),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: WK.body(11, color: WK.muted),
+                  style: WK.body(
+                    11,
+                    color: match.cup != null ? cupColor(match.cup!) : WK.muted,
+                    weight: match.cup != null
+                        ? FontWeight.w700
+                        : FontWeight.w500,
+                  ),
                 ),
               ),
               TextButton(
@@ -631,7 +664,7 @@ class _MatchClub extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        WkClubCrest(clubId: club.id, size: 46),
+        WkClubCrest(clubId: club.id, size: 46, name: club.name),
         const SizedBox(height: 6),
         Text(
           club.name,

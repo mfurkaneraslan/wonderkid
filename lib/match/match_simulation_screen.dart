@@ -631,9 +631,14 @@ class _Scoreboard extends StatelessWidget {
                 Expanded(
                   child: Column(
                     children: [
-                      Text('MAÇ GÜNÜ', style: WK.display(18)),
                       Text(
-                        '$leagueName • ${simulation.fixture.week}. HAFTA',
+                        simulation.fixture.isEuropean
+                            ? 'AVRUPA GECESİ'
+                            : 'MAÇ GÜNÜ',
+                        style: WK.display(18),
+                      ),
+                      Text(
+                        '$leagueName • ${simulation.fixture.roundLabel}',
                         style: WK.body(12, color: const Color(0xFFB9D6C4)),
                       ),
                     ],
@@ -756,7 +761,7 @@ class _ScoreClub extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        WkClubCrest(clubId: club.id, size: 54),
+        WkClubCrest(clubId: club.id, size: 54, name: club.name),
         const SizedBox(height: 6),
         Text(
           club.name,
@@ -1830,6 +1835,13 @@ class _MatchPerformanceSummary extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(18, 18, 18, 20),
               children: [
+                if (simulation.fixture.cup != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Center(
+                      child: WkCupBadge(cup: simulation.fixture.cup!),
+                    ),
+                  ),
                 Text(
                   'Maç sonu • $resultLabel',
                   textAlign: TextAlign.center,
@@ -2056,17 +2068,27 @@ class _ImpactPanel extends StatelessWidget {
               ),
             ),
           ),
-          row(
-            'Lig sırası',
-            Text(
-              '${impact.positionBefore}. → ${impact.positionAfter}.',
-              style: strong(
-                impact.positionAfter <= impact.positionBefore
-                    ? WK.accent
-                    : WK.danger,
+          if (impact.europeLabel != null)
+            row(
+              impact.europeLabel!,
+              Text(
+                impact.europeValue ?? '',
+                key: const Key('europeImpactValue'),
+                style: strong(impact.europePositive ? WK.accent : WK.danger),
+              ),
+            )
+          else
+            row(
+              'Lig sırası',
+              Text(
+                '${impact.positionBefore}. → ${impact.positionAfter}.',
+                style: strong(
+                  impact.positionAfter <= impact.positionBefore
+                      ? WK.accent
+                      : WK.danger,
+                ),
               ),
             ),
-          ),
           row(
             earnings.bonus > 0 ? 'Maaş + primler' : 'Maaş',
             Text(

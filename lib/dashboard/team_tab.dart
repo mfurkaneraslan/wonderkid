@@ -161,15 +161,24 @@ class _AchievementChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final legendary = achievement.legendary;
+    const purple = Color(0xFFC9A5FF);
+    final tone = legendary ? purple : WK.gold;
     return Tooltip(
       message: achievement.description,
+      triggerMode: TooltipTriggerMode.tap,
       child: Container(
+        key: Key('achievement_${achievement.id}'),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
         decoration: BoxDecoration(
-          color: unlocked ? WK.gold.withValues(alpha: 0.14) : WK.surface,
+          color: unlocked ? tone.withValues(alpha: 0.14) : WK.surface,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: unlocked ? WK.gold.withValues(alpha: 0.6) : WK.border,
+            color: unlocked
+                ? tone.withValues(alpha: 0.7)
+                : legendary
+                ? purple.withValues(alpha: 0.3)
+                : WK.border,
           ),
         ),
         child: Row(
@@ -177,10 +186,12 @@ class _AchievementChip extends StatelessWidget {
           children: [
             Icon(
               unlocked
-                  ? Icons.emoji_events_rounded
+                  ? (legendary
+                        ? Icons.workspace_premium_rounded
+                        : Icons.emoji_events_rounded)
                   : Icons.lock_outline_rounded,
               size: 15,
-              color: unlocked ? WK.gold : WK.neutral,
+              color: unlocked ? tone : WK.neutral,
             ),
             const SizedBox(width: 6),
             Text(
@@ -229,6 +240,25 @@ class _HistoryRow extends StatelessWidget {
                   '${goalkeeper ? '${stats.saves} kurtarış' : '${stats.goals} gol'} • ${stats.assists} asist',
                   style: WK.body(12, color: WK.muted),
                 ),
+                if (record.euroCup != null || record.ballonRank != null)
+                  Text(
+                    [
+                      if (record.euroCup != null)
+                        '${record.euroCup!.short}: ${record.euroStage ?? '-'}',
+                      if (record.ballonRank != null)
+                        'Ballon d\'Or ${record.ballonRank}.',
+                      if (record.goldenBoot) 'Gol kralı',
+                    ].join(' • '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: WK.body(
+                      12,
+                      color: record.euroWon || record.ballonRank == 1
+                          ? WK.gold
+                          : WK.muted,
+                      weight: FontWeight.w700,
+                    ),
+                  ),
               ],
             ),
           ),

@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import '../data/football_repository.dart';
+import 'europe.dart';
 
 class CareerFixtureMatch {
   const CareerFixtureMatch({
@@ -9,13 +10,43 @@ class CareerFixtureMatch {
     required this.opponent,
     required this.isHome,
     required this.half,
-  });
+    this.cup,
+    int? slot,
+  }) : slot = slot ?? week;
 
+  /// Lig maçında lig haftası; Avrupa maçında kupa turu (1-13).
   final int week;
   final DateTime date;
   final CareerClub opponent;
   final bool isHome;
   final int half;
+
+  /// Avrupa kupası maçıysa kupa; lig maçında `null`.
+  final EuroCup? cup;
+
+  /// Sezon fikstüründeki sıra (1'den başlar).
+  final int slot;
+
+  bool get isEuropean => cup != null;
+
+  /// Maç motoru tohumu için haftaya karşılık gelen değer.
+  int get seedWeek => cup == null ? week : 1000 * (cup!.index + 1) + week * 37;
+
+  /// "12. HAFTA" ya da "SON 16" gibi kısa etiket.
+  String get roundLabel =>
+      cup == null ? '$week. HAFTA' : trUpper(EuroRound.label(week));
+
+  String competitionName(String leagueName) => cup?.title ?? leagueName;
+
+  CareerFixtureMatch withSlot(int value) => CareerFixtureMatch(
+    week: week,
+    date: date,
+    opponent: opponent,
+    isHome: isHome,
+    half: half,
+    cup: cup,
+    slot: value,
+  );
 }
 
 class CareerSeasonFixture {
@@ -56,6 +87,7 @@ class CareerFixtureGenerator {
     required int seed,
     int season = 1,
     int scheduleVersion = 2,
+    EuropeCampaign? europe,
   }) {
     final opponents = league.clubs
         .where((candidate) => candidate.id != club.id)
@@ -94,7 +126,16 @@ class CareerFixtureGenerator {
     return CareerSeasonFixture(
       seasonYear: startDate.year,
       startDate: startDate,
-      matches: List.unmodifiable(matches),
+      matches: List.unmodifiable(
+        europe == null
+            ? matches
+            : EuropeFixtures.interleave(
+                league: matches,
+                campaign: europe,
+                seed: seed,
+                season: season,
+              ),
+      ),
       firstHalfMatchCount: rounds.length ~/ 2,
     );
   }

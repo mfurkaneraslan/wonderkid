@@ -1,5 +1,6 @@
 import 'career_profile.dart';
 import 'career_shop_state.dart';
+import 'europe.dart';
 import 'league_progress.dart';
 import 'offer_generator.dart';
 
@@ -131,6 +132,12 @@ class SeasonRecord {
     required this.overallAtEnd,
     required this.stats,
     required this.goalMet,
+    this.euroCup,
+    this.euroStage,
+    this.euroWon = false,
+    this.ballonRank,
+    this.goldenBoot = false,
+    this.goldenBoy = false,
   });
 
   factory SeasonRecord.fromJson(Map<String, dynamic> json) {
@@ -144,6 +151,12 @@ class SeasonRecord {
       overallAtEnd: json['overallAtEnd'] as int,
       stats: PlayerSeasonStats.fromJson(json['stats'] as Map<String, dynamic>),
       goalMet: json['goalMet'] as bool? ?? false,
+      euroCup: EuroCup.fromCode(json['euroCup'] as String?),
+      euroStage: json['euroStage'] as String?,
+      euroWon: json['euroWon'] as bool? ?? false,
+      ballonRank: json['ballonRank'] as int?,
+      goldenBoot: json['goldenBoot'] as bool? ?? false,
+      goldenBoy: json['goldenBoy'] as bool? ?? false,
     );
   }
 
@@ -156,6 +169,16 @@ class SeasonRecord {
   final int overallAtEnd;
   final PlayerSeasonStats stats;
   final bool goalMet;
+  final EuroCup? euroCup;
+
+  /// Avrupa'da ulaşılan aşama ("Çeyrek final", "Şampiyon" ...).
+  final String? euroStage;
+  final bool euroWon;
+
+  /// Ballon d'Or sıralaması (ilk 30 dışındaysa `null`).
+  final int? ballonRank;
+  final bool goldenBoot;
+  final bool goldenBoy;
 
   bool get champion => leaguePosition == 1;
 
@@ -169,15 +192,29 @@ class SeasonRecord {
     'overallAtEnd': overallAtEnd,
     'stats': stats.toJson(),
     'goalMet': goalMet,
+    if (euroCup != null) 'euroCup': euroCup!.code,
+    if (euroStage != null) 'euroStage': euroStage,
+    'euroWon': euroWon,
+    if (ballonRank != null) 'ballonRank': ballonRank,
+    'goldenBoot': goldenBoot,
+    'goldenBoy': goldenBoy,
   };
 }
 
 class CareerAchievement {
-  const CareerAchievement(this.id, this.title, this.description);
+  const CareerAchievement(
+    this.id,
+    this.title,
+    this.description, {
+    this.legendary = false,
+  });
 
   final String id;
   final String title;
   final String description;
+
+  /// Ballon d'Or, kupa şampiyonlukları gibi büyük başarımlar.
+  final bool legendary;
 }
 
 const careerAchievements = <CareerAchievement>[
@@ -186,14 +223,108 @@ const careerAchievements = <CareerAchievement>[
   CareerAchievement('first_goal', 'İlk Gol', 'Profesyonel ilk golünü at.'),
   CareerAchievement('first_assist', 'Kilit Pas', 'İlk asistini yap.'),
   CareerAchievement('hat_trick', 'Hat-trick', 'Bir maçta 3 gol at.'),
+  CareerAchievement('poker', 'Poker', 'Bir maçta 4 gol at.'),
   CareerAchievement('motm', 'Maçın Adamı', 'Bir maçta 8.5+ puan al.'),
+  CareerAchievement('perfect', 'Kusursuz', 'Bir maçta 9.5+ puan al.'),
+  CareerAchievement(
+    'gk_wall',
+    'Duvar',
+    'Kaleci olarak bir maçta 6 kurtarış yap.',
+  ),
   CareerAchievement('ten_goals', 'Çift Hane', 'Bir sezonda 10 gol at.'),
+  CareerAchievement('twenty_goals', 'Golcü', 'Bir sezonda 20 gol at.'),
+  CareerAchievement('assist_king', 'Pas Ustası', 'Bir sezonda 10 asist yap.'),
+  CareerAchievement('goals50', 'Gol Makinesi', 'Kariyerinde 50 gol at.'),
+  CareerAchievement('apps100', 'Asırlık', '100 resmi maça çık.'),
   CareerAchievement('season_goal', 'Hedef Tamam', 'Bir sezon hedefini tuttur.'),
   CareerAchievement('champion', 'Şampiyon', 'Ligi birinci bitir.'),
+  CareerAchievement('golden_boot', 'Gol Kralı', 'Ligi gol kralı olarak bitir.'),
+  CareerAchievement(
+    'champion3',
+    'Hanedan',
+    '3 lig şampiyonluğu kazan.',
+    legendary: true,
+  ),
+  CareerAchievement(
+    'euro_debut',
+    'Avrupa Gecesi',
+    'Bir Avrupa kupası maçına çık.',
+  ),
+  CareerAchievement(
+    'ucl_debut',
+    'Devler Ligi',
+    'Şampiyonlar Ligi\'nde forma giy.',
+  ),
+  CareerAchievement(
+    'euro_goal',
+    'Avrupa\'da İlk Gol',
+    'Avrupa kupasında ilk golünü at.',
+  ),
+  CareerAchievement(
+    'euro_knockout',
+    'Eleme Turu',
+    'Avrupa\'da bir eleme maçına çık.',
+  ),
+  CareerAchievement(
+    'ucl_hattrick',
+    'Yıldızlar Gecesi',
+    'Şampiyonlar Ligi\'nde hat-trick yap.',
+  ),
+  CareerAchievement('final_goal', 'Final Golü', 'Bir Avrupa finalinde gol at.'),
+  CareerAchievement(
+    'uecl_winner',
+    'Konferans Ligi',
+    'Konferans Ligi\'ni kazan.',
+    legendary: true,
+  ),
+  CareerAchievement(
+    'uel_winner',
+    'Avrupa Ligi',
+    'Avrupa Ligi\'ni kazan.',
+    legendary: true,
+  ),
+  CareerAchievement(
+    'ucl_winner',
+    'Kulaklı Kupa',
+    'Şampiyonlar Ligi\'ni kazan.',
+    legendary: true,
+  ),
+  CareerAchievement(
+    'double',
+    'Çifte Kupa',
+    'Aynı sezon ligi ve bir Avrupa kupasını kazan.',
+    legendary: true,
+  ),
+  CareerAchievement(
+    'golden_boy',
+    'Golden Boy',
+    'Yılın en iyi genç oyuncusu (21 yaş altı) seçil.',
+  ),
+  CareerAchievement(
+    'ballon_podium',
+    'Podyum',
+    'Ballon d\'Or oylamasında ilk 3\'e gir.',
+  ),
+  CareerAchievement(
+    'ballon_dor',
+    'Ballon d\'Or',
+    'Ballon d\'Or\'u kazan.',
+    legendary: true,
+  ),
+  CareerAchievement(
+    'ballon_dor3',
+    'Altın Çağ',
+    '3 kez Ballon d\'Or kazan.',
+    legendary: true,
+  ),
   CareerAchievement('ovr75', 'Yükselen Yıldız', '75 OVR\'a ulaş.'),
   CareerAchievement('ovr80', 'Yıldız', '80 OVR\'a ulaş.'),
   CareerAchievement('ovr85', 'Dünya Yıldızı', '85 OVR\'a ulaş.'),
+  CareerAchievement('ovr90', 'Efsane', '90 OVR\'a ulaş.', legendary: true),
 ];
+
+CareerAchievement achievementById(String id) =>
+    careerAchievements.firstWhere((item) => item.id == id);
 
 /// Kariyerin tüm kalıcı durumu. Kayıt dosyası bu nesneden üretilir.
 class SavedCareer {
@@ -212,6 +343,8 @@ class SavedCareer {
     this.seasonGoal,
     this.history = const <SeasonRecord>[],
     this.achievements = const <String>[],
+    this.europe,
+    this.europeStats = const PlayerSeasonStats(),
   });
 
   /// Eski (tek antrenman türü saklayan) alanlardan durum üretir.
@@ -268,6 +401,21 @@ class SavedCareer {
   final List<SeasonRecord> history;
   final List<String> achievements;
 
+  /// Bu sezonki Avrupa kupası (katılmıyorsa `null`).
+  final EuropeCampaign? europe;
+
+  /// Sezon istatistiklerinin yalnızca Avrupa maçlarından gelen kısmı.
+  final PlayerSeasonStats europeStats;
+
+  /// Kariyer boyunca (bu sezon dahil) toplam gol ve maç.
+  int get careerGoals =>
+      seasonStats.goals +
+      history.fold(0, (sum, record) => sum + record.stats.goals);
+
+  int get careerAppearances =>
+      seasonStats.appearances +
+      history.fold(0, (sum, record) => sum + record.stats.appearances);
+
   int get seasonYear => 2025 + season;
   int get trainingsCompletedThisWeek => trainedThisWeek.length.clamp(0, 2);
 
@@ -310,6 +458,8 @@ class SavedCareer {
     SeasonGoal? seasonGoal,
     List<SeasonRecord>? history,
     List<String>? achievements,
+    EuropeCampaign? europe,
+    PlayerSeasonStats? europeStats,
   }) {
     return SavedCareer(
       profile: profile ?? this.profile,
@@ -326,6 +476,8 @@ class SavedCareer {
       seasonGoal: seasonGoal ?? this.seasonGoal,
       history: history ?? this.history,
       achievements: achievements ?? this.achievements,
+      europe: europe ?? this.europe,
+      europeStats: europeStats ?? this.europeStats,
     );
   }
 }

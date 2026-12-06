@@ -6,10 +6,12 @@ import '../data/football_repository.dart';
 import 'career_profile.dart';
 import 'career_shop_state.dart';
 import 'career_state.dart';
+import 'europe.dart';
 import 'league_progress.dart';
 import 'offer_generator.dart';
 
 export 'career_state.dart';
+export 'europe.dart';
 
 class CareerSaveRepository {
   static const slotCount = 3;
@@ -69,6 +71,8 @@ class CareerSaveRepository {
       'seasonGoal': career.activeSeasonGoal.toJson(),
       'history': career.history.map((record) => record.toJson()).toList(),
       'achievements': career.achievements,
+      if (career.europe != null) 'europe': career.europe!.toJson(),
+      'europeStats': career.europeStats.toJson(),
     },
     'shop': career.shopState.toJson(),
     'matchResults': career.matchResults
@@ -250,6 +254,16 @@ class CareerSaveRepository {
           .map((item) => SeasonRecord.fromJson(item as Map<String, dynamic>))
           .toList(growable: false),
       achievements: strings('achievements'),
+      europe: progressJson['europe'] == null
+          ? null
+          : EuropeCampaign.fromJson(
+              progressJson['europe'] as Map<String, dynamic>,
+            ),
+      europeStats: progressJson['europeStats'] == null
+          ? const PlayerSeasonStats()
+          : PlayerSeasonStats.fromJson(
+              progressJson['europeStats'] as Map<String, dynamic>,
+            ),
     );
   }
 

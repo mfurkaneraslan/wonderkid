@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../career/europe.dart';
+
 /// Wonderkid renk ve yazı tipi sabitleri (koyu yeşil + neon kimliği).
 abstract final class WK {
   static const bg = Color(0xFF071A12);
@@ -73,13 +75,51 @@ abstract final class WK {
 
 /// Kulüp logosu; dosya yoksa kalkan simgesi.
 class WkClubCrest extends StatelessWidget {
-  const WkClubCrest({super.key, required this.clubId, this.size = 44});
+  const WkClubCrest({
+    super.key,
+    required this.clubId,
+    this.size = 44,
+    this.name,
+  });
 
   final int clubId;
   final double size;
 
+  /// Logosu olmayan (veri seti dışı) kulüplerde baş harfler için.
+  final String? name;
+
   @override
   Widget build(BuildContext context) {
+    if (clubId < 0) {
+      final words = (name ?? '').split(RegExp(r'[\s/]+'))
+        ..removeWhere((word) => word.isEmpty);
+      final initials = words.length >= 2
+          ? '${words[0][0]}${words[1][0]}'
+          : words.isEmpty
+          ? '?'
+          : words[0].substring(0, words[0].length.clamp(1, 3));
+      return SizedBox(
+        width: size,
+        height: size,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Icon(
+              Icons.shield_rounded,
+              size: size * 0.95,
+              color: WK.borderStrong,
+            ),
+            Padding(
+              padding: EdgeInsets.only(bottom: size * 0.06),
+              child: Text(
+                initials.toUpperCase(),
+                style: WK.display(size * 0.36, color: WK.ink),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return SizedBox(
       width: size,
       height: size,
@@ -107,3 +147,48 @@ String formatEuro(int amount) {
 
 String formatRating(double value) =>
     value.toStringAsFixed(1).replaceAll('.', ',');
+
+/// Avrupa kupası renkleri.
+Color cupColor(EuroCup cup) => switch (cup) {
+  EuroCup.ucl => const Color(0xFF7EB6FF),
+  EuroCup.uel => const Color(0xFFFFA24D),
+  EuroCup.uecl => const Color(0xFF4DE3C2),
+};
+
+/// Kupa rozeti: "★ ŞAMPİYONLAR LİGİ" gibi renkli küçük etiket.
+class WkCupBadge extends StatelessWidget {
+  const WkCupBadge({
+    super.key,
+    required this.cup,
+    this.short = false,
+    this.size = 11,
+  });
+
+  final EuroCup cup;
+  final bool short;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = cupColor(cup);
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: size * 0.6, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: color.withValues(alpha: 0.7)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.star_rounded, size: size + 2, color: color),
+          const SizedBox(width: 3),
+          Text(
+            short ? cup.short : trUpper(cup.title),
+            style: WK.display(size + 1, color: color, letterSpacing: 0.4),
+          ),
+        ],
+      ),
+    );
+  }
+}

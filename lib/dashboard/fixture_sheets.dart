@@ -6,12 +6,14 @@ class _FixtureSheet extends StatelessWidget {
     required this.league,
     required this.selectedClub,
     required this.results,
+    this.europe,
   });
 
   final CareerSeasonFixture fixture;
   final CareerLeague league;
   final CareerClub selectedClub;
   final List<CareerLeagueMatchResult> results;
+  final EuropeCampaign? europe;
 
   @override
   Widget build(BuildContext context) {
@@ -47,7 +49,9 @@ class _FixtureSheet extends StatelessWidget {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          '${league.name} • ${fixture.matches.length} maç',
+                          europe == null
+                              ? '${league.name} • ${fixture.matches.length} maç'
+                              : '${league.name} + ${europe!.cup.title} • ${fixture.matches.length} maç',
                           style: TextStyle(
                             color: Colors.white.withValues(alpha: 0.42),
                             fontSize: 10,
@@ -69,6 +73,7 @@ class _FixtureSheet extends StatelessWidget {
                 matches: fixture.matches,
                 selectedClub: selectedClub,
                 results: results,
+                europe: europe,
               ),
             ),
           ],
@@ -83,11 +88,13 @@ class _FixtureList extends StatelessWidget {
     required this.matches,
     required this.selectedClub,
     required this.results,
+    this.europe,
   });
 
   final List<CareerFixtureMatch> matches;
   final CareerClub selectedClub;
   final List<CareerLeagueMatchResult> results;
+  final EuropeCampaign? europe;
 
   @override
   Widget build(BuildContext context) {
@@ -97,47 +104,88 @@ class _FixtureList extends StatelessWidget {
       separatorBuilder: (_, _) => const SizedBox(height: 7),
       itemBuilder: (context, index) {
         final match = matches[index];
-        final result = results
-            .where(
-              (item) =>
-                  item.week == match.week &&
-                  ((item.homeClubId == selectedClub.id &&
-                          item.awayClubId == match.opponent.id) ||
-                      (item.awayClubId == selectedClub.id &&
-                          item.homeClubId == match.opponent.id)),
-            )
-            .firstOrNull;
+        final cup = match.cup;
+        final cupColor_ = cup == null ? null : cupColor(cup);
+        final result = cup != null
+            ? europe?.resultFor(match.week)?.toLeagueResult()
+            : results
+                  .where(
+                    (item) =>
+                        item.week == match.week &&
+                        ((item.homeClubId == selectedClub.id &&
+                                item.awayClubId == match.opponent.id) ||
+                            (item.awayClubId == selectedClub.id &&
+                                item.homeClubId == match.opponent.id)),
+                  )
+                  .firstOrNull;
         return Container(
+          key: Key('fixtureRow_${match.slot}'),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.045),
+            color: cupColor_ == null
+                ? Colors.white.withValues(alpha: 0.045)
+                : cupColor_.withValues(alpha: 0.08),
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
+            border: Border.all(
+              color: cupColor_ == null
+                  ? Colors.white.withValues(alpha: 0.07)
+                  : cupColor_.withValues(alpha: 0.45),
+            ),
           ),
           child: Row(
             children: [
               SizedBox(
-                width: 38,
-                child: Column(
-                  children: [
-                    Text(
-                      '${match.week}',
-                      style: const TextStyle(
-                        color: Color(0xFFC8FF4D),
-                        fontSize: 15,
-                        fontWeight: FontWeight.w900,
+                width: 44,
+                child: cup == null
+                    ? Column(
+                        children: [
+                          Text(
+                            '${match.week}',
+                            style: const TextStyle(
+                              color: Color(0xFFC8FF4D),
+                              fontSize: 15,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                          Text(
+                            'HAFTA',
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.3),
+                              fontSize: 6,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
+                      )
+                    : Column(
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                Icons.star_rounded,
+                                size: 11,
+                                color: cupColor_,
+                              ),
+                              Text(
+                                cup.short,
+                                style: WK.display(13, color: cupColor_!),
+                              ),
+                            ],
+                          ),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              EuroRound.shortLabel(match.week),
+                              style: TextStyle(
+                                color: cupColor_.withValues(alpha: 0.8),
+                                fontSize: 7,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
-                    Text(
-                      'HAFTA',
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.3),
-                        fontSize: 6,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ],
-                ),
               ),
               const SizedBox(width: 8),
               _ClubLogo(club: match.opponent, size: 36),
@@ -164,7 +212,9 @@ class _FixtureList extends StatelessWidget {
                             ? Icons.home_rounded
                             : Icons.flight_rounded,
                         key: Key(
-                          match.isHome
+                          cup != null
+                              ? 'euroMatch_${match.week}'
+                              : match.isHome
                               ? 'homeMatch_${match.week}'
                               : 'awayMatch_${match.week}',
                         ),
@@ -185,7 +235,11 @@ class _FixtureList extends StatelessWidget {
                 )
               else
                 _FixtureResultBadge(
-                  key: Key('fixtureResult_${match.week}'),
+                  key: Key(
+                    cup == null
+                        ? 'fixtureResult_${match.week}'
+                        : 'euroResult_${match.week}',
+                  ),
                   result: result,
                   selectedClubId: selectedClub.id,
                 ),
@@ -236,23 +290,45 @@ class _FixtureResultBadge extends StatelessWidget {
   }
 }
 
-class _StandingsSheet extends StatelessWidget {
+class _StandingsSheet extends StatefulWidget {
   const _StandingsSheet({
     required this.league,
     required this.selectedClub,
     required this.results,
+    this.europe,
   });
 
   final CareerLeague league;
   final CareerClub selectedClub;
   final List<CareerLeagueMatchResult> results;
+  final EuropeSimulator? europe;
+
+  @override
+  State<_StandingsSheet> createState() => _StandingsSheetState();
+}
+
+class _StandingsSheetState extends State<_StandingsSheet> {
+  bool _europe = false;
 
   @override
   Widget build(BuildContext context) {
-    final standings = CareerLeagueSimulator.standings(
-      league: league,
-      results: results,
-    );
+    final europe = widget.europe;
+    final showEurope = _europe && europe != null;
+    final league = showEurope ? europe.pseudoLeague : widget.league;
+    final selectedClub = widget.selectedClub;
+    final standings = showEurope
+        ? europe.leagueTable()
+        : CareerLeagueSimulator.standings(
+            league: widget.league,
+            results: widget.results,
+          );
+    final cup = europe?.campaign.cup;
+    Color? zone(int position) {
+      if (!showEurope) return null;
+      if (position <= 8) return WK.accent;
+      if (position <= 24) return cupColor(cup!);
+      return WK.danger.withValues(alpha: 0.6);
+    }
 
     return SafeArea(
       top: false,
@@ -287,7 +363,9 @@ class _StandingsSheet extends StatelessWidget {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          '${league.name} • 2026/27',
+                          showEurope
+                              ? '${league.name} • Lig aşaması • 1-8 Son 16, 9-24 Play-off'
+                              : league.name,
                           style: TextStyle(
                             color: Colors.white.withValues(alpha: 0.42),
                             fontSize: 10,
@@ -303,6 +381,40 @@ class _StandingsSheet extends StatelessWidget {
                 ],
               ),
             ),
+            if (europe != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                child: SegmentedButton<bool>(
+                  key: const Key('standingsToggle'),
+                  showSelectedIcon: false,
+                  style: SegmentedButton.styleFrom(
+                    selectedBackgroundColor: WK.accent,
+                    selectedForegroundColor: WK.onAccent,
+                    foregroundColor: WK.ink,
+                    side: const BorderSide(color: WK.border),
+                  ),
+                  segments: [
+                    ButtonSegment(
+                      value: false,
+                      label: Text(
+                        widget.league.name,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    ButtonSegment(
+                      value: true,
+                      label: Text(
+                        cup!.title,
+                        key: const Key('standingsEuropeTab'),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                  selected: {_europe},
+                  onSelectionChanged: (value) =>
+                      setState(() => _europe = value.first),
+                ),
+              ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Row(
@@ -335,11 +447,24 @@ class _StandingsSheet extends StatelessWidget {
                   final standing = standings[index];
                   final club = standing.club;
                   final selected = club.id == selectedClub.id;
+                  final zoneColor = zone(index + 1);
                   return Container(
                     key: Key('standing_${club.id}'),
                     height: 48,
                     padding: const EdgeInsets.symmetric(horizontal: 9),
                     decoration: BoxDecoration(
+                      gradient: zoneColor == null
+                          ? null
+                          : LinearGradient(
+                              stops: const [0, 0.03, 0.03],
+                              colors: [
+                                zoneColor,
+                                zoneColor,
+                                selected
+                                    ? WK.accent.withValues(alpha: 0.1)
+                                    : Colors.white.withValues(alpha: 0.04),
+                              ],
+                            ),
                       color: selected
                           ? const Color(0xFFC8FF4D).withValues(alpha: 0.1)
                           : Colors.white.withValues(alpha: 0.04),

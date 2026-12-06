@@ -150,8 +150,8 @@ class CareerMatchEngine {
     int season = 1,
   }) {
     final baseSeed = season == 1
-        ? profile.seed ^ fixture.week ^ offer.club.id
-        : profile.seed ^ fixture.week ^ offer.club.id ^ (season * 104729);
+        ? profile.seed ^ fixture.seedWeek ^ offer.club.id
+        : profile.seed ^ fixture.seedWeek ^ offer.club.id ^ (season * 104729);
     final random = Random(baseSeed);
     final squadStatus = _selectSquadStatus(profile, offer, random, form);
     final entryMinute = switch (squadStatus) {
@@ -725,7 +725,7 @@ class MatchDecisionEngine {
     required int minute,
   }) {
     final random = Random(
-      profile.seed ^ (simulation.fixture.week * 389) ^ (minute * 53),
+      profile.seed ^ (simulation.fixture.seedWeek * 389) ^ (minute * 53),
     );
     double between(double a, double b) => a + random.nextDouble() * (b - a);
     final side = random.nextBool();
@@ -804,7 +804,7 @@ class MatchDecisionEngine {
   }) {
     final random = Random(
       profile.seed ^
-          (simulation.fixture.week * 2731) ^
+          (simulation.fixture.seedWeek * 2731) ^
           (minute * 613) ^
           (spot.step * 92821),
     );
@@ -962,7 +962,7 @@ class MatchDecisionEngine {
         );
     final random = Random(
       profile.seed ^
-          (simulation.fixture.week * 977) ^
+          (simulation.fixture.seedWeek * 977) ^
           (minute * 131) ^
           (at.step * 7919) ^
           choice.index ^

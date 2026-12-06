@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'career/career_profile.dart';
 import 'career/career_save_repository.dart';
+import 'career/career_progression.dart';
 import 'career/offer_generator.dart';
 import 'career_dashboard_screen.dart';
 import 'data/football_repository.dart';
@@ -36,6 +37,27 @@ class ClubOffersScreen extends StatefulWidget {
 class _ClubOffersScreenState extends State<ClubOffersScreen> {
   static const _accent = Color(0xFFC8FF4D);
   ClubOffer? _selectedOffer;
+  Map<EuroCup, List<CareerClub>> _europeFields = const {};
+
+  @override
+  void initState() {
+    super.initState();
+    _loadEurope();
+  }
+
+  Future<void> _loadEurope() async {
+    try {
+      final dataset = await FootballRepository.load();
+      final fields = EuropeQualifier.fields(
+        leagues: dataset.leagues,
+        seed: widget.profile.seed,
+        season: 1,
+      );
+      if (mounted) setState(() => _europeFields = fields);
+    } on Object {
+      // Avrupa bilgisi gösterilmez.
+    }
+  }
 
   Future<void> _acceptOffer() async {
     final offer = _selectedOffer;
@@ -62,9 +84,22 @@ class _ClubOffersScreenState extends State<ClubOffersScreen> {
       ),
     );
     if (accepted != true || !mounted) return;
+    EuropeCampaign? europe;
+    try {
+      final dataset = await FootballRepository.load();
+      europe = CareerProgression.europeForNewCareer(
+        dataset,
+        widget.profile,
+        offer,
+      );
+    } on Object {
+      europe = null;
+    }
+    if (!mounted) return;
     final career = SavedCareer(
       profile: widget.profile,
       offer: offer,
+      europe: europe,
       seasonGoal: SeasonGoal.forPosition(
         widget.profile.position,
         widget.profile.overall,
@@ -124,6 +159,7 @@ class _ClubOffersScreenState extends State<ClubOffersScreen> {
                     _OfferCard(
                       offer: offer,
                       profile: widget.profile,
+                      cup: EuropeQualifier.cupFor(offer.club.id, _europeFields),
                       selected: _selectedOffer == offer,
                       onTap: () => setState(() => _selectedOffer = offer),
                     ),
@@ -272,8 +308,10 @@ class _OfferCard extends StatelessWidget {
     required this.profile,
     required this.selected,
     required this.onTap,
+    this.cup,
   });
 
+  final EuroCup? cup;
   final ClubOffer offer;
   final CareerProfile profile;
   final bool selected;
@@ -340,6 +378,7 @@ class _OfferCard extends StatelessWidget {
                 spacing: 6,
                 runSpacing: 6,
                 children: [
+                  if (cup != null) WkCupBadge(cup: cup!, size: 10),
                   _InfoChip(label: '${offer.contractYears} yıl'),
                   _InfoChip(
                     label: '${_formatEuro(offer.weeklySalaryEuro)} / hafta',

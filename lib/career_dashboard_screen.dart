@@ -6,6 +6,7 @@ import 'career/career_profile.dart';
 import 'career/career_progression.dart';
 import 'career/career_save_repository.dart';
 import 'career/career_shop_state.dart';
+import 'career/europe.dart';
 import 'career/fixture_generator.dart';
 import 'career/league_progress.dart';
 import 'career/offer_generator.dart';
@@ -127,6 +128,7 @@ class _CareerDashboardScreenState extends State<CareerDashboardScreen> {
         league: _career.offer.league,
         selectedClub: _career.offer.club,
         results: _career.matchResults,
+        europe: _career.europe,
       ),
     );
   }
@@ -144,6 +146,13 @@ class _CareerDashboardScreenState extends State<CareerDashboardScreen> {
         league: _career.offer.league,
         selectedClub: _career.offer.club,
         results: _career.matchResults,
+        europe: _career.europe == null
+            ? null
+            : EuropeSimulator(
+                _career.europe!,
+                seed: _career.profile.seed,
+                season: _career.season,
+              ),
       ),
     );
   }
@@ -237,7 +246,7 @@ class _CareerDashboardScreenState extends State<CareerDashboardScreen> {
       MaterialPageRoute<CareerMatchSimulation>(
         builder: (_) => MatchSimulationScreen(
           profile: career.profile,
-          leagueName: career.offer.league.name,
+          leagueName: match.competitionName(career.offer.league.name),
           simulation: simulation,
           userClubPlayers: dataset.playersForClub(career.offer.club.id),
           opponentPlayers: dataset.playersForClub(match.opponent.id),
@@ -248,9 +257,13 @@ class _CareerDashboardScreenState extends State<CareerDashboardScreen> {
     );
     if (!mounted || result == null) return;
     // Aynı haftanın iki kez işlenmesini engelle.
-    if (_career.currentWeek != match.week) return;
+    if (_career.currentWeek != match.slot) return;
     final outcome = CareerProgression.applyMatch(_career, result);
-    setState(() => _career = outcome.career);
+    setState(() {
+      _career = outcome.career;
+      // Eleme turları sonuçlara göre fikstüre eklenir.
+      _fixture = CareerProgression.fixtureFor(outcome.career);
+    });
     await _save();
     _announceAchievements(outcome.impact.unlocked);
   }

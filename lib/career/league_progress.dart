@@ -127,8 +127,8 @@ class CareerLeagueSimulator {
           week: week,
           homeClubId: home.id,
           awayClubId: away.id,
-          homeGoals: _goals(scoreRandom, 1.3 + ratingDifference / 14),
-          awayGoals: _goals(scoreRandom, 1.1 - ratingDifference / 14),
+          homeGoals: goals(scoreRandom, 1.3 + ratingDifference / 14),
+          awayGoals: goals(scoreRandom, 1.1 - ratingDifference / 14),
         ),
       );
     }
@@ -209,7 +209,7 @@ class CareerLeagueSimulator {
     return table;
   }
 
-  static int _goals(Random random, double expectation) {
+  static int goals(Random random, double expectation) {
     final chance = expectation.clamp(0.25, 3.4) / 6;
     var goals = 0;
     for (var attempt = 0; attempt < 6; attempt++) {
