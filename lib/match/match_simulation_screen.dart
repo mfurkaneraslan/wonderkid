@@ -54,6 +54,8 @@ class _MatchSimulationScreenState extends State<MatchSimulationScreen> {
   DecisionSpot? _decisionSpot;
   final _decisionTrail = <DecisionSpot>[];
   final _resolvedDecisions = <int>{};
+  bool _pickingPass = false;
+  int? _passTarget;
   late final MatchAudioController _audioController;
 
   @override
@@ -121,6 +123,8 @@ class _MatchSimulationScreenState extends State<MatchSimulationScreen> {
           minute: nextMinute,
         );
         _decisionTrail.clear();
+        _pickingPass = false;
+        _passTarget = null;
       }
     });
     if (playerEnters) {
@@ -158,16 +162,46 @@ class _MatchSimulationScreenState extends State<MatchSimulationScreen> {
     return players[random.nextInt(players.length)].shortName;
   }
 
-  void _decide(MatchDecisionChoice choice) {
+  /// Karar anındaki 4 pas seçeneğinin isimleri (kendisi hariç, farklı).
+  List<String> _mateNames(int minute) {
+    final pool = widget.userClubPlayers
+        .map((player) => player.shortName)
+        .where((name) => name != widget.profile.name)
+        .toSet()
+        .toList();
+    pool.shuffle(Random(widget.profile.seed ^ (minute * 31)));
+    const fallback = ['Forvet', 'Kanat', 'Orta saha', 'Stoper'];
+    return [
+      for (var i = 0; i < 4; i++) i < pool.length ? pool[i] : fallback[i],
+    ];
+  }
+
+  DecisionScene _sceneFor(int minute, DecisionSpot spot) =>
+      MatchDecisionEngine.sceneFor(
+        profile: widget.profile,
+        simulation: _simulation,
+        minute: minute,
+        spot: spot,
+      );
+
+  void _decide(MatchDecisionChoice choice, {int? target}) {
     final minute = _pendingDecision;
     if (minute == null || _decisionResult != null) return;
-    final teammate = _pickName(
-      widget.userClubPlayers
-          .where((player) => player.shortName != widget.profile.name)
-          .toList(),
-      minute,
-      'Takım arkadaşın',
-    );
+    final goalkeeper = MatchDecisionEngine.isGoalkeeper(widget.profile);
+    if (choice == MatchDecisionChoice.pass && target == null && !goalkeeper) {
+      // Önce pası kime atacağını seç.
+      setState(() => _pickingPass = true);
+      return;
+    }
+    final teammate = target != null
+        ? _mateNames(minute)[target]
+        : _pickName(
+            widget.userClubPlayers
+                .where((player) => player.shortName != widget.profile.name)
+                .toList(),
+            minute,
+            'Takım arkadaşın',
+          );
     final result = MatchDecisionEngine.resolve(
       profile: widget.profile,
       simulation: _simulation,
@@ -175,6 +209,7 @@ class _MatchSimulationScreenState extends State<MatchSimulationScreen> {
       choice: choice,
       teammate: teammate,
       spot: _decisionSpot,
+      passTarget: target,
     );
     final updated = MatchDecisionEngine.apply(
       simulation: _simulation,
@@ -192,6 +227,8 @@ class _MatchSimulationScreenState extends State<MatchSimulationScreen> {
       _simulation = updated;
       _decisionResult = result;
       _resolvedDecisions.add(minute);
+      _pickingPass = false;
+      _passTarget = target;
     });
     _decisionTimer?.cancel();
     final next = result.nextSpot;
@@ -204,6 +241,7 @@ class _MatchSimulationScreenState extends State<MatchSimulationScreen> {
           if (current != null) _decisionTrail.add(current);
           _decisionSpot = next;
           _decisionResult = null;
+          _passTarget = null;
         });
       });
       return;
@@ -218,6 +256,8 @@ class _MatchSimulationScreenState extends State<MatchSimulationScreen> {
       _decisionResult = null;
       _decisionSpot = null;
       _decisionTrail.clear();
+      _pickingPass = false;
+      _passTarget = null;
     });
     if (_minute >= 90) {
       _finishMatch();
@@ -252,13 +292,28 @@ class _MatchSimulationScreenState extends State<MatchSimulationScreen> {
           : spot.inBox || spot.oneOnOne
           ? MatchDecisionChoice.shoot
           : MatchDecisionChoice.pass;
-      final teammate = _pickName(
-        widget.userClubPlayers
-            .where((player) => player.shortName != widget.profile.name)
-            .toList(),
-        minute,
-        'Takım arkadaşın',
-      );
+      final passTarget = choice == MatchDecisionChoice.pass
+          ? MatchDecisionEngine.bestPassTarget(
+              profile: widget.profile,
+              simulation: simulation,
+              spot: spot,
+              scene: MatchDecisionEngine.sceneFor(
+                profile: widget.profile,
+                simulation: simulation,
+                minute: minute,
+                spot: spot,
+              ),
+            )
+          : null;
+      final teammate = passTarget != null
+          ? _mateNames(minute)[passTarget]
+          : _pickName(
+              widget.userClubPlayers
+                  .where((player) => player.shortName != widget.profile.name)
+                  .toList(),
+              minute,
+              'Takım arkadaşın',
+            );
       final result = MatchDecisionEngine.resolve(
         profile: widget.profile,
         simulation: simulation,
@@ -266,6 +321,7 @@ class _MatchSimulationScreenState extends State<MatchSimulationScreen> {
         choice: choice,
         teammate: teammate,
         spot: spot,
+        passTarget: passTarget,
       );
       simulation = MatchDecisionEngine.apply(
         simulation: simulation,
@@ -292,6 +348,8 @@ class _MatchSimulationScreenState extends State<MatchSimulationScreen> {
       _decisionResult = null;
       _decisionSpot = null;
       _decisionTrail.clear();
+      _pickingPass = false;
+      _passTarget = null;
     });
     _finishMatch();
   }
@@ -478,7 +536,14 @@ class _MatchSimulationScreenState extends State<MatchSimulationScreen> {
                 spot: _decisionSpot!,
                 trail: List.unmodifiable(_decisionTrail),
                 result: _decisionResult,
-                onChoose: _decide,
+                scene: _sceneFor(_pendingDecision!, _decisionSpot!),
+                mateNames: _mateNames(_pendingDecision!),
+                pickingPass: _pickingPass,
+                passTarget: _passTarget,
+                onChoose: (choice) => _decide(choice),
+                onPickMate: (index) =>
+                    _decide(MatchDecisionChoice.pass, target: index),
+                onCancelPick: () => setState(() => _pickingPass = false),
               ),
             ),
         ],
@@ -809,7 +874,13 @@ class _DecisionModal extends StatelessWidget {
     required this.spot,
     required this.trail,
     required this.result,
+    required this.scene,
+    required this.mateNames,
+    required this.pickingPass,
+    required this.passTarget,
     required this.onChoose,
+    required this.onPickMate,
+    required this.onCancelPick,
   });
 
   final CareerProfile profile;
@@ -817,7 +888,13 @@ class _DecisionModal extends StatelessWidget {
   final DecisionSpot spot;
   final List<DecisionSpot> trail;
   final MatchDecisionResult? result;
+  final DecisionScene scene;
+  final List<String> mateNames;
+  final bool pickingPass;
+  final int? passTarget;
   final ValueChanged<MatchDecisionChoice> onChoose;
+  final ValueChanged<int> onPickMate;
+  final VoidCallback onCancelPick;
 
   @override
   Widget build(BuildContext context) {
@@ -883,6 +960,12 @@ class _DecisionModal extends StatelessWidget {
                       spot: spot,
                       trail: trail,
                       goalkeeper: isGoalkeeper,
+                      scene: isGoalkeeper ? null : scene,
+                      mateNames: mateNames,
+                      picking: pickingPass && outcome == null,
+                      passTarget: outcome == null ? null : passTarget,
+                      passSucceeded: outcome?.success ?? false,
+                      onPickMate: onPickMate,
                     ),
                     const SizedBox(height: 10),
                     Row(
@@ -899,6 +982,8 @@ class _DecisionModal extends StatelessWidget {
                           child: Text(
                             isGoalkeeper
                                 ? MatchDecisionEngine.prompt(profile, spot)
+                                : pickingPass && outcome == null
+                                ? 'Pas atacağın oyuncuya dokun'
                                 : spot.zoneLabel,
                             key: const Key('decisionZone'),
                             style: WK.body(15, weight: FontWeight.w800),
@@ -909,7 +994,45 @@ class _DecisionModal extends StatelessWidget {
                     const SizedBox(height: 12),
                     AnimatedSwitcher(
                       duration: const Duration(milliseconds: 180),
-                      child: outcome == null
+                      child: outcome == null && pickingPass
+                          ? Row(
+                              key: ValueKey('picking_${spot.step}'),
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    'Etrafı rakiple dolu oyuncuya pas '
+                                    'kesilebilir. Koridoru boş olanı seç.',
+                                    style: WK.body(
+                                      13,
+                                      color: WK.muted,
+                                      weight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                SizedBox(
+                                  height: 46,
+                                  child: OutlinedButton(
+                                    key: const Key('decisionPassCancel'),
+                                    onPressed: onCancelPick,
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: Colors.white,
+                                      side: const BorderSide(color: WK.muted),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(14),
+                                      ),
+                                    ),
+                                    child: const Text(
+                                      'Geri',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            )
+                          : outcome == null
                           ? Row(
                               key: ValueKey('choices_${spot.step}'),
                               children: [
@@ -999,22 +1122,37 @@ class _DecisionModal extends StatelessWidget {
 }
 
 /// Karar anında sahanın küçük bir görünümü; hücum yönü sağa doğru.
+/// Takım arkadaşları, rakipler ve kaleci gösterilir; pas seçiminde
+/// arkadaşlara dokunulur.
 class _MiniPitch extends StatelessWidget {
   const _MiniPitch({
     required this.spot,
     required this.trail,
     required this.goalkeeper,
+    required this.scene,
+    required this.mateNames,
+    required this.picking,
+    required this.passTarget,
+    required this.passSucceeded,
+    required this.onPickMate,
   });
 
   final DecisionSpot spot;
   final List<DecisionSpot> trail;
   final bool goalkeeper;
+  final DecisionScene? scene;
+  final List<String> mateNames;
+  final bool picking;
+  final int? passTarget;
+  final bool passSucceeded;
+  final ValueChanged<int> onPickMate;
 
   @override
   Widget build(BuildContext context) {
+    final scene = this.scene;
     return AspectRatio(
       key: const Key('decisionPitch'),
-      aspectRatio: 1.6,
+      aspectRatio: 1.45,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(14),
         child: LayoutBuilder(
@@ -1023,7 +1161,11 @@ class _MiniPitch extends StatelessWidget {
             final height = constraints.maxHeight;
             const marker = 22.0;
             Offset at(DecisionSpot s) => Offset(s.x * width, s.y * height);
+            Offset atPlayer(PitchPlayer p) => Offset(p.x * width, p.y * height);
             final position = at(spot);
+            final target = scene != null && passTarget != null
+                ? atPlayer(scene.teammates[passTarget!])
+                : null;
             return Stack(
               children: [
                 Positioned.fill(
@@ -1031,6 +1173,9 @@ class _MiniPitch extends StatelessWidget {
                     painter: _MiniPitchPainter(
                       trail: [for (final s in trail) at(s), position],
                       goalkeeper: goalkeeper,
+                      showAttackLine: scene == null || !picking,
+                      pass: target == null ? null : [position, target],
+                      passSucceeded: passSucceeded,
                     ),
                   ),
                 ),
@@ -1045,6 +1190,40 @@ class _MiniPitch extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (scene != null) ...[
+                  for (var i = 0; i < scene.teammates.length; i++)
+                    _MateMarker(
+                      key: Key('decisionMate_$i'),
+                      center: atPlayer(scene.teammates[i]),
+                      name: i < mateNames.length ? mateNames[i] : '',
+                      picking: picking,
+                      selected: passTarget == i,
+                      onTap: picking ? () => onPickMate(i) : null,
+                    ),
+                  for (final o in scene.opponents)
+                    Positioned(
+                      left: o.x * width - 6,
+                      top: o.y * height - 6,
+                      child: const IgnorePointer(
+                        child: _Dot(
+                          size: 12,
+                          color: Color(0xFFE5484D),
+                          border: Color(0xFFFFD6D6),
+                        ),
+                      ),
+                    ),
+                  Positioned(
+                    left: scene.keeper.x * width - 6.5,
+                    top: scene.keeper.y * height - 6.5,
+                    child: const IgnorePointer(
+                      child: _Dot(
+                        size: 13,
+                        color: Color(0xFFFFB020),
+                        border: Color(0xFF3A2500),
+                      ),
+                    ),
+                  ),
+                ],
                 if (goalkeeper)
                   Positioned(
                     left: width * 0.025 - 9,
@@ -1076,6 +1255,109 @@ class _MiniPitch extends StatelessWidget {
               ],
             );
           },
+        ),
+      ),
+    );
+  }
+}
+
+class _Dot extends StatelessWidget {
+  const _Dot({required this.size, required this.color, required this.border});
+
+  final double size;
+  final Color color;
+  final Color border;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: color,
+        shape: BoxShape.circle,
+        border: Border.all(color: border, width: 1.4),
+        boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 3)],
+      ),
+    );
+  }
+}
+
+/// Takım arkadaşı: pas seçiminde büyür, parlar ve dokunulabilir olur.
+class _MateMarker extends StatelessWidget {
+  const _MateMarker({
+    super.key,
+    required this.center,
+    required this.name,
+    required this.picking,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final Offset center;
+  final String name;
+  final bool picking;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final size = picking || selected ? 20.0 : 15.0;
+    const hit = 44.0;
+    return Positioned(
+      left: center.dx - hit / 2,
+      top: center.dy - hit / 2,
+      width: hit,
+      height: hit + 12,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Stack(
+          clipBehavior: Clip.none,
+          alignment: Alignment.topCenter,
+          children: [
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: hit,
+              child: Center(
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 220),
+                  width: size,
+                  height: size,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0E2A1C),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: WK.accent, width: 2.4),
+                    boxShadow: picking || selected
+                        ? const [
+                            BoxShadow(color: Color(0xAAC8FF4D), blurRadius: 12),
+                          ]
+                        : const [],
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              top: hit / 2 + size / 2,
+              child: Text(
+                name,
+                maxLines: 1,
+                softWrap: false,
+                style: WK
+                    .display(
+                      picking ? 11 : 9.5,
+                      color: Colors.white.withValues(alpha: picking ? 1 : 0.8),
+                    )
+                    .copyWith(
+                      shadows: const [
+                        Shadow(color: Colors.black, blurRadius: 4),
+                      ],
+                    ),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -1128,10 +1410,19 @@ class _PitchMarker extends StatelessWidget {
 }
 
 class _MiniPitchPainter extends CustomPainter {
-  const _MiniPitchPainter({required this.trail, required this.goalkeeper});
+  const _MiniPitchPainter({
+    required this.trail,
+    required this.goalkeeper,
+    this.showAttackLine = true,
+    this.pass,
+    this.passSucceeded = false,
+  });
 
   final List<Offset> trail;
   final bool goalkeeper;
+  final bool showAttackLine;
+  final List<Offset>? pass;
+  final bool passSucceeded;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1172,7 +1463,27 @@ class _MiniPitchPainter extends CustomPainter {
     canvas.drawRect(Rect.fromLTWH(0, h * 0.43, 3, h * 0.14), goal);
     canvas.drawRect(Rect.fromLTWH(w - 3, h * 0.43, 3, h * 0.14), goal);
 
-    if (!goalkeeper && trail.isNotEmpty) {
+    final pass = this.pass;
+    if (pass != null) {
+      final paint = Paint()
+        ..color = passSucceeded ? WK.accent : WK.danger
+        ..strokeWidth = 2.6
+        ..strokeCap = StrokeCap.round;
+      canvas.drawLine(pass[0], pass[1], paint);
+      final dir = pass[1] - pass[0];
+      final unit = dir / dir.distance;
+      final normal = Offset(-unit.dy, unit.dx);
+      final tip = pass[1] - unit * 11;
+      canvas.drawPath(
+        Path()
+          ..moveTo(tip.dx + unit.dx * 7, tip.dy + unit.dy * 7)
+          ..lineTo(tip.dx + normal.dx * 5, tip.dy + normal.dy * 5)
+          ..lineTo(tip.dx - normal.dx * 5, tip.dy - normal.dy * 5)
+          ..close(),
+        Paint()..color = paint.color,
+      );
+    }
+    if (!goalkeeper && trail.isNotEmpty && showAttackLine && pass == null) {
       // Hedef kaleye doğru kesikli bir hücum çizgisi.
       final target = Offset(w - 3, h / 2);
       final from = trail.last;
@@ -1211,7 +1522,10 @@ class _MiniPitchPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _MiniPitchPainter oldDelegate) =>
       oldDelegate.trail.length != trail.length ||
-      oldDelegate.goalkeeper != goalkeeper;
+      oldDelegate.goalkeeper != goalkeeper ||
+      oldDelegate.showAttackLine != showAttackLine ||
+      oldDelegate.pass != pass ||
+      oldDelegate.passSucceeded != passSucceeded;
 }
 
 class _SpeedSelector extends StatelessWidget {

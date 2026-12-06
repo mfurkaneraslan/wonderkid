@@ -306,6 +306,74 @@ void main() {
       expect(updated.events.single.minute, 31);
     });
 
+    test('decision scenes vary and crowded teammates are harder to reach', () {
+      final profile = _profile();
+      final simulation = CareerMatchSimulation(
+        fixture: CareerFixtureMatch(
+          week: 5,
+          date: DateTime(2026, 9, 5),
+          opponent: _clubs[1],
+          isHome: true,
+          half: 1,
+        ),
+        homeClub: _clubs[0],
+        awayClub: _clubs[1],
+        homeGoals: 0,
+        awayGoals: 0,
+        events: const [],
+        squadStatus: PlayerSquadStatus.starting,
+        entryMinute: 1,
+        exitMinute: 90,
+        playerGoals: 0,
+        playerAssists: 0,
+        playerShots: 0,
+        playerShotsOnTarget: 0,
+        playerTurnovers: 0,
+        playerRating: 6.5,
+        decisionMinutes: const [30],
+      );
+      final zones = <String>{};
+      var crowdedHarder = 0;
+      for (var minute = 1; minute <= 90; minute++) {
+        final spot = MatchDecisionEngine.startSpot(
+          profile: profile,
+          simulation: simulation,
+          minute: minute,
+        );
+        zones.add('${(spot.x * 5).floor()}_${(spot.y * 3).floor()}');
+        final scene = MatchDecisionEngine.sceneFor(
+          profile: profile,
+          simulation: simulation,
+          minute: minute,
+          spot: spot,
+        );
+        expect(scene.teammates, hasLength(4));
+        expect(scene.opponents.length, greaterThanOrEqualTo(5));
+        final again = MatchDecisionEngine.sceneFor(
+          profile: profile,
+          simulation: simulation,
+          minute: minute,
+          spot: spot,
+        );
+        expect(again.opponents.first.x, scene.opponents.first.x);
+        double chance(int i) => MatchDecisionEngine.passChance(
+          profile: profile,
+          simulation: simulation,
+          spot: spot,
+          scene: scene,
+          target: i,
+        );
+        final pressures = [
+          for (final mate in scene.teammates) scene.pressureAt(mate.x, mate.y),
+        ];
+        final mostCrowded = pressures.indexOf(pressures.reduce(max));
+        final freest = pressures.indexOf(pressures.reduce(min));
+        if (chance(mostCrowded) < chance(freest)) crowdedHarder++;
+      }
+      expect(zones.length, greaterThanOrEqualTo(5));
+      expect(crowdedHarder, greaterThan(70));
+    });
+
     test('a successful dribble advances the player and chains a decision', () {
       final profile = _profile();
       final fixture = CareerFixtureMatch(

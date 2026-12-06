@@ -342,10 +342,29 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     expect(clock(), "3'");
 
+    // Pas: önce kime atılacağı seçilir; sahada arkadaşlar ve rakipler var.
     await tester.tap(find.byKey(const Key('decision_pass')));
     await tester.pump();
+    expect(find.byKey(const Key('decisionResult')), findsNothing);
+    expect(find.byKey(const Key('decisionPassCancel')), findsOneWidget);
+    expect(find.byKey(const Key('decisionMate_3')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('decisionPassCancel')));
+    await tester.pump();
+    expect(find.byKey(const Key('decision_pass')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('decision_pass')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('decisionMate_0')));
+    await tester.pump();
     expect(find.byKey(const Key('decisionResult')), findsOneWidget);
-    await tester.pump(const Duration(milliseconds: 1900));
+    // Ver-kaç olursa atak sürer; değilse karar kapanır.
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 1900));
+      if (find.byKey(const Key('decisionPanel')).evaluate().isEmpty) break;
+      if (find.byKey(const Key('decision_shoot')).evaluate().isNotEmpty) {
+        await tester.tap(find.byKey(const Key('decision_shoot')));
+        await tester.pump();
+      }
+    }
     expect(find.byKey(const Key('decisionPanel')), findsNothing);
 
     await tester.tap(find.byKey(const Key('skipToEndButton')));

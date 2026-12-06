@@ -610,6 +610,62 @@ class DecisionSpot {
   }
 }
 
+/// Mini sahadaki bir oyuncu (takım arkadaşı ya da rakip).
+class PitchPlayer {
+  const PitchPlayer(this.x, this.y);
+
+  final double x;
+  final double y;
+
+  /// Metre cinsinden mesafe (saha 105 x 68 m).
+  double metersTo(double ox, double oy) {
+    final dx = (x - ox) * 105;
+    final dy = (y - oy) * 68;
+    return sqrt(dx * dx + dy * dy);
+  }
+}
+
+/// Karar anındaki saha dizilişi: pas seçenekleri, rakipler ve kaleci.
+class DecisionScene {
+  const DecisionScene({
+    required this.teammates,
+    required this.opponents,
+    required this.keeper,
+  });
+
+  final List<PitchPlayer> teammates;
+  final List<PitchPlayer> opponents;
+  final PitchPlayer keeper;
+
+  /// Bir noktanın çevresindeki rakip baskısı (6 m içindekiler).
+  double pressureAt(double x, double y) {
+    var pressure = 0.0;
+    for (final o in opponents) {
+      final d = o.metersTo(x, y);
+      if (d < 6) pressure += 1 - d / 6;
+    }
+    return pressure;
+  }
+
+  /// İki nokta arasındaki pas/şut koridorunu kesen rakipler.
+  double laneBlock(double fx, double fy, double tx, double ty) {
+    var block = 0.0;
+    final ax = fx * 105, ay = fy * 68, bx = tx * 105, by = ty * 68;
+    final vx = bx - ax, vy = by - ay;
+    final length2 = vx * vx + vy * vy;
+    if (length2 == 0) return 0;
+    for (final o in [...opponents, keeper]) {
+      final px = o.x * 105 - ax, py = o.y * 68 - ay;
+      final t = (px * vx + py * vy) / length2;
+      if (t <= 0.08 || t >= 0.94) continue;
+      final cx = px - vx * t, cy = py - vy * t;
+      final d = sqrt(cx * cx + cy * cy);
+      if (d < 2.6) block += 1 - d / 2.6;
+    }
+    return block;
+  }
+}
+
 class MatchDecisionResult {
   const MatchDecisionResult({
     required this.choice,
@@ -673,22 +729,196 @@ class MatchDecisionEngine {
     );
     double between(double a, double b) => a + random.nextDouble() * (b - a);
     final side = random.nextBool();
-    return switch (profile.position) {
-      'GK' => DecisionSpot(x: between(0.1, 0.17), y: between(0.36, 0.64)),
-      'ST' => DecisionSpot(x: between(0.7, 0.8), y: between(0.35, 0.65)),
-      'LW' => DecisionSpot(x: between(0.62, 0.74), y: between(0.08, 0.16)),
-      'RW' => DecisionSpot(x: between(0.62, 0.74), y: between(0.84, 0.92)),
-      'LM' => DecisionSpot(x: between(0.5, 0.62), y: between(0.08, 0.16)),
-      'RM' => DecisionSpot(x: between(0.5, 0.62), y: between(0.84, 0.92)),
-      'CAM' => DecisionSpot(x: between(0.6, 0.7), y: between(0.35, 0.65)),
-      'CM' => DecisionSpot(x: between(0.5, 0.6), y: between(0.3, 0.7)),
-      'LB' => DecisionSpot(x: between(0.42, 0.55), y: between(0.06, 0.14)),
-      'RB' => DecisionSpot(x: between(0.42, 0.55), y: between(0.86, 0.94)),
-      _ => DecisionSpot(
-        x: between(0.4, 0.52),
-        y: side ? between(0.3, 0.45) : between(0.55, 0.7),
-      ),
+    if (profile.position == 'GK') {
+      return DecisionSpot(x: between(0.1, 0.17), y: between(0.36, 0.64));
+    }
+    // Her mevkinin birkaç olası bölgesi var: karar anları sahanın farklı
+    // yerlerinde çıkar. (xMin, xMax, yMin, yMax, ağırlık)
+    final left = <List<double>>[];
+    void zone(double x0, double x1, double y0, double y1, double weight) =>
+        left.add([x0, x1, y0, y1, weight]);
+    double mirror(double y) => 1 - y;
+    switch (profile.position) {
+      case 'ST':
+        zone(0.84, 0.9, 0.36, 0.64, 2); // ceza sahası
+        zone(0.7, 0.82, 0.3, 0.7, 3); // ceza sahası önü
+        zone(0.66, 0.8, 0.12, 0.26, 1.5); // kanala kaçış
+        zone(0.55, 0.66, 0.35, 0.65, 1.5); // geriye gelip oyun kurma
+      case 'LW' || 'RW' || 'LM' || 'RM':
+        final deep = profile.position.endsWith('M') ? 0.06 : 0.0;
+        zone(0.62 - deep, 0.76 - deep, 0.05, 0.16, 3); // kanat
+        zone(0.78, 0.88, 0.1, 0.22, 2); // çizgiye iniş
+        zone(0.7, 0.8, 0.24, 0.38, 2); // içe kat etme
+        zone(0.45, 0.58, 0.1, 0.25, 1.5); // geriden başlama
+        zone(0.84, 0.89, 0.3, 0.42, 1); // arka direğe sızma
+      case 'CAM':
+        zone(0.66, 0.76, 0.3, 0.7, 3);
+        zone(0.56, 0.65, 0.25, 0.75, 2);
+        zone(0.76, 0.84, 0.2, 0.36, 1.5);
+        zone(0.84, 0.89, 0.38, 0.62, 1);
+      case 'CM' || 'CDM':
+        final back = profile.position == 'CDM' ? 0.08 : 0.0;
+        zone(0.48 - back, 0.6 - back, 0.3, 0.7, 3);
+        zone(0.36 - back, 0.46 - back, 0.25, 0.75, 2);
+        zone(0.62 - back, 0.74 - back, 0.25, 0.75, 2);
+        zone(0.5 - back, 0.62 - back, 0.12, 0.24, 1);
+      case 'LB' || 'RB':
+        zone(0.42, 0.56, 0.05, 0.14, 3);
+        zone(0.25, 0.38, 0.06, 0.2, 2);
+        zone(0.6, 0.74, 0.04, 0.12, 2); // bindirme
+        zone(0.76, 0.86, 0.06, 0.16, 1); // son çizgi
+      default:
+        zone(0.3, 0.42, 0.25, 0.45, 3);
+        zone(0.18, 0.3, 0.3, 0.7, 2);
+        zone(0.42, 0.55, 0.3, 0.7, 1.5);
+        zone(0.8, 0.88, 0.35, 0.65, 0.6); // korner sonrası
+    }
+    final total = left.fold<double>(0, (sum, z) => sum + z[4]);
+    var pick = random.nextDouble() * total;
+    var chosen = left.last;
+    for (final z in left) {
+      pick -= z[4];
+      if (pick <= 0) {
+        chosen = z;
+        break;
+      }
+    }
+    final x = between(chosen[0], chosen[1]);
+    var y = between(chosen[2], chosen[3]);
+    final rightSide = switch (profile.position) {
+      'RW' || 'RM' || 'RB' => true,
+      'LW' || 'LM' || 'LB' => false,
+      _ => side,
     };
+    if (rightSide) y = mirror(y);
+    return DecisionSpot(x: x, y: y);
+  }
+
+  /// Karar anındaki diziliş: kararın konumu, dakikası ve adımıyla
+  /// deterministik. Takım arkadaşlarından biri hep boşta, biri hep sıkışık.
+  static DecisionScene sceneFor({
+    required CareerProfile profile,
+    required CareerMatchSimulation simulation,
+    required int minute,
+    required DecisionSpot spot,
+  }) {
+    final random = Random(
+      profile.seed ^
+          (simulation.fixture.week * 2731) ^
+          (minute * 613) ^
+          (spot.step * 92821),
+    );
+    double between(double a, double b) => a + random.nextDouble() * (b - a);
+    PitchPlayer at(double x, double y) =>
+        PitchPlayer(x.clamp(0.04, 0.95), y.clamp(0.05, 0.95));
+    final farSide = spot.y < 0.5 ? 1.0 : -1.0;
+    final teammates = <PitchPlayer>[
+      // Kaleye koşan forvet
+      at(
+        (spot.x + between(0.1, 0.2)).clamp(0.0, 0.9),
+        0.5 + between(-0.16, 0.16),
+      ),
+      // Uzak kanat
+      at(spot.x + between(-0.02, 0.1), 0.5 + farSide * between(0.25, 0.4)),
+      // Destek için geride
+      at(spot.x - between(0.08, 0.15), spot.y + between(-0.12, 0.12)),
+      // Merkezde boşluk arayan orta saha
+      at(spot.x + between(-0.03, 0.06), spot.y + farSide * between(0.14, 0.24)),
+    ];
+    final opponents = <PitchPlayer>[];
+    // Topa basan rakip
+    final pressAngle = between(-1.0, 1.0);
+    final pressDistance = between(2.8, 6.5);
+    opponents.add(
+      at(
+        spot.x + cos(pressAngle) * pressDistance / 105,
+        spot.y + sin(pressAngle) * pressDistance / 68,
+      ),
+    );
+    if (random.nextDouble() < 0.4) {
+      opponents.add(
+        at(
+          spot.x + between(-0.04, 0.02),
+          spot.y + (random.nextBool() ? 1 : -1) * between(0.05, 0.09),
+        ),
+      );
+    }
+    // Takım arkadaşlarını markaj: 0, 1, 1 ve 2 adam rastgele dağıtılır.
+    final marking = [0, 1, 1, 2]..shuffle(random);
+    for (var i = 0; i < teammates.length; i++) {
+      final mate = teammates[i];
+      for (var m = 0; m < marking[i]; m++) {
+        final angle = between(0, pi * 2);
+        final d = between(1.8, 4.5);
+        opponents.add(
+          at(mate.x + cos(angle) * d / 105, mate.y + sin(angle) * d / 68),
+        );
+      }
+    }
+    // Savunma hattı: topun önünde, topa doğru kaymış dörtlü.
+    final lineX = (spot.x + between(0.07, 0.12)).clamp(0.3, 0.92);
+    for (final base in [0.2, 0.4, 0.6, 0.8]) {
+      final y = 0.5 + (base - 0.5) * 0.8 + (spot.y - 0.5) * 0.3;
+      final candidate = at(lineX + between(-0.025, 0.025), y);
+      final crowded = opponents.any(
+        (o) => o.metersTo(candidate.x, candidate.y) < 5,
+      );
+      if (!crowded && spot.x < 0.9) opponents.add(candidate);
+    }
+    return DecisionScene(
+      teammates: List.unmodifiable(teammates),
+      opponents: List.unmodifiable(opponents),
+      keeper: PitchPlayer(0.975, 0.5 + (spot.y - 0.5) * 0.12),
+    );
+  }
+
+  /// Seçilen arkadaşa pasın ulaşma olasılığı: mesafe, koridordaki rakipler
+  /// ve alıcının etrafındaki baskıya göre.
+  static double passChance({
+    required CareerProfile profile,
+    required CareerMatchSimulation simulation,
+    required DecisionSpot spot,
+    required DecisionScene scene,
+    required int target,
+  }) {
+    final mate = scene.teammates[target];
+    final distance = mate.metersTo(spot.x, spot.y);
+    final pressure = scene.pressureAt(mate.x, mate.y);
+    final block = scene.laneBlock(spot.x, spot.y, mate.x, mate.y);
+    final difficulty = (simulation.fixture.opponent.rating - 72) * 0.012;
+    return (0.88 +
+            (profile.passing - 60) / 120 -
+            difficulty -
+            pressure * 0.24 -
+            block * 0.38 -
+            max(0, distance - 22) * 0.009)
+        .clamp(0.06, 0.95)
+        .toDouble();
+  }
+
+  /// Otomatik oynanışta en güvenli pas.
+  static int bestPassTarget({
+    required CareerProfile profile,
+    required CareerMatchSimulation simulation,
+    required DecisionSpot spot,
+    required DecisionScene scene,
+  }) {
+    var best = 0;
+    var bestValue = -1.0;
+    for (var i = 0; i < scene.teammates.length; i++) {
+      final value = passChance(
+        profile: profile,
+        simulation: simulation,
+        spot: spot,
+        scene: scene,
+        target: i,
+      );
+      if (value > bestValue) {
+        bestValue = value;
+        best = i;
+      }
+    }
+    return best;
   }
 
   static String prompt(CareerProfile profile, [DecisionSpot? spot]) {
@@ -718,27 +948,47 @@ class MatchDecisionEngine {
     required MatchDecisionChoice choice,
     required String teammate,
     DecisionSpot? spot,
+    int? passTarget,
   }) {
     final at =
         spot ??
         startSpot(profile: profile, simulation: simulation, minute: minute);
+    final scene = sceneFor(
+      profile: profile,
+      simulation: simulation,
+      minute: minute,
+      spot: at,
+    );
+    final target =
+        passTarget ??
+        bestPassTarget(
+          profile: profile,
+          simulation: simulation,
+          spot: at,
+          scene: scene,
+        );
     final random = Random(
       profile.seed ^
           (simulation.fixture.week * 977) ^
           (minute * 131) ^
           (at.step * 7919) ^
-          choice.index,
+          choice.index ^
+          (choice == MatchDecisionChoice.pass ? target * 104729 : 0),
     );
+    final pressureOnPlayer = scene.pressureAt(at.x, at.y);
     final opponent = simulation.fixture.opponent.rating;
     final difficulty = (opponent - 72) * 0.012;
     final name = profile.name;
     switch (choice) {
       case MatchDecisionChoice.shoot:
+        final blockers = scene.laneBlock(at.x, at.y, 0.995, 0.5);
         final chance =
-            (_shotBase(at) + (profile.shooting - 60) / 100 - difficulty).clamp(
-              0.02,
-              0.75,
-            );
+            (_shotBase(at) +
+                    (profile.shooting - 60) / 100 -
+                    difficulty -
+                    blockers * 0.06 -
+                    pressureOnPlayer * 0.03)
+                .clamp(0.02, 0.75);
         if (random.nextDouble() < chance) {
           return MatchDecisionResult(
             choice: choice,
@@ -761,35 +1011,62 @@ class MatchDecisionEngine {
               : '$name vurdu, kaleci son anda çeldi.',
         );
       case MatchDecisionChoice.pass:
-        final chance = (0.55 + (profile.passing - 60) / 90 - difficulty).clamp(
-          0.25,
-          0.9,
+        final chance = passChance(
+          profile: profile,
+          simulation: simulation,
+          spot: at,
+          scene: scene,
+          target: target,
         );
+        final mate = scene.teammates[target];
         if (random.nextDouble() < chance) {
-          final converted = random.nextDouble() < _assistBase(at);
+          final receiver = DecisionSpot(x: mate.x, y: mate.y, step: at.step);
+          final receiverPressure = scene.pressureAt(mate.x, mate.y);
+          final converted =
+              random.nextDouble() <
+              _assistBase(receiver) * (1 - min(0.6, receiverPressure * 0.3));
+          if (!converted && mate.x < 0.8 && random.nextDouble() < 0.5) {
+            // Ver-kaç: top sana daha ileride geri döner.
+            final next = at.advance(random);
+            return MatchDecisionResult(
+              choice: choice,
+              success: true,
+              ratingDelta: 0.12,
+              nextSpot: next,
+              description: '$name ve $teammate ver-kaç yaptı, atak sürüyor!',
+            );
+          }
           return MatchDecisionResult(
             choice: choice,
             success: true,
             userAssist: converted,
             teamGoal: converted,
-            ratingDelta: converted ? 0 : 0.12,
+            ratingDelta: converted ? 0 : 0.1,
             description: converted
                 ? '$name harika bir pas çıkardı, $teammate golü attı!'
-                : '$name pasını verdi, $teammate pozisyonu değerlendiremedi.',
+                : '$name pasını verdi, $teammate topu aldı ama atak yavaşladı.',
           );
         }
+        final crowded = scene.pressureAt(mate.x, mate.y) > 0.9;
         return MatchDecisionResult(
           choice: choice,
           success: false,
           turnover: true,
           ratingDelta: -0.15,
-          description: '$name pas atmak istedi ama rakip araya girdi.',
+          description: crowded
+              ? '$teammate rakiplerin arasında sıkışıktı, pas kesildi.'
+              : '$name pas atmak istedi ama rakip araya girdi.',
         );
       case MatchDecisionChoice.dribble:
         final keeperBonus = at.oneOnOne ? -0.08 : 0.0;
+        final crowd = (pressureOnPlayer - 0.6).clamp(0.0, 2.0);
         final chance =
-            (0.5 + keeperBonus + (profile.dribbling - 60) / 80 - difficulty)
-                .clamp(0.2, 0.88);
+            (0.5 +
+                    keeperBonus +
+                    (profile.dribbling - 60) / 80 -
+                    difficulty -
+                    crowd * 0.08)
+                .clamp(0.15, 0.88);
         if (random.nextDouble() < chance) {
           if (at.oneOnOne) {
             return MatchDecisionResult(
