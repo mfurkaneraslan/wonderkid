@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import 'career/career_profile.dart';
+import 'widgets/fc_player_card.dart';
+import 'widgets/wk_style.dart';
 import 'player_confirmation_screen.dart';
 
 class CreateCareerScreen extends StatefulWidget {
@@ -51,6 +53,18 @@ class _CreateCareerScreenState extends State<CreateCareerScreen> {
       _shirtNumber != null &&
       _position != null;
 
+  /// Seçimler yapılırken kartta canlı gösterilen oyuncu.
+  CareerProfile get _previewProfile {
+    final name = _nameController.text.trim();
+    return CareerProfile.create(
+      name: name.isEmpty ? 'İSMİN' : name,
+      nationality: _nationality ?? 'Türkiye',
+      shirtNumber: _shirtNumber ?? 10,
+      position: _position ?? 'ST',
+      avatarId: _avatarId,
+    );
+  }
+
   @override
   void dispose() {
     _nameController.dispose();
@@ -83,7 +97,8 @@ class _CreateCareerScreenState extends State<CreateCareerScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
       ),
-      builder: (context) => _AvatarPicker(selectedAvatarId: _avatarId),
+      builder: (context) =>
+          _AvatarPicker(selectedAvatarId: _avatarId, preview: _previewProfile),
     );
     if (selected != null && mounted) {
       setState(() => _avatarId = selected);
@@ -102,157 +117,88 @@ class _CreateCareerScreenState extends State<CreateCareerScreen> {
           onPressed: () => Navigator.of(context).pop(),
           icon: const Icon(Icons.arrow_back_rounded),
         ),
-        title: const Text(
+        title: Text(
           'YENİ KARİYER',
-          style: TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w800,
-            letterSpacing: 1.5,
-          ),
+          style: WK.display(18, color: WK.ink, letterSpacing: 1.2),
         ),
         centerTitle: true,
       ),
       body: SafeArea(
         top: false,
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 440),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            const heroHeight = 222.0;
+            const chrome = heroHeight + 14 + 30 + 8 + 12;
+            final pitchHeight = (constraints.maxHeight - chrome).clamp(
+              380.0,
+              560.0,
+            );
+            return Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 440),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _SelectedAvatar(
-                        avatarId: _avatarId,
-                        onTap: _selectAvatar,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: TextField(
-                          key: const Key('playerNameField'),
-                          controller: _nameController,
-                          textCapitalization: TextCapitalization.words,
-                          textInputAction: TextInputAction.done,
-                          maxLength: 24,
-                          onChanged: (_) => setState(() {}),
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                          decoration: _inputDecoration(hintText: 'Ad')
-                              .copyWith(counterText: ''),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: DropdownButtonFormField<String>(
-                          key: const Key('nationalityField'),
-                          initialValue: _nationality,
-                          isExpanded: true,
-                          menuMaxHeight: 360,
-                          dropdownColor: const Color(0xFF143323),
-                          icon: const Icon(Icons.keyboard_arrow_down_rounded),
-                          hint: Text(
-                            'Uyruk',
-                            style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.38),
+                      SizedBox(
+                        height: heroHeight,
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _SelectedAvatar(
+                              avatarId: _avatarId,
+                              profile: _previewProfile,
+                              onTap: _selectAvatar,
                             ),
-                          ),
-                          decoration: _inputDecoration(),
-                          items: _nationalities
-                              .map(
-                                (country) => DropdownMenuItem(
-                                  value: country,
-                                  child: Text(
-                                    country,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              )
-                              .toList(),
-                          onChanged: (value) =>
-                              setState(() => _nationality = value),
+                            const SizedBox(width: 12),
+                            Expanded(child: _buildFields()),
+                          ],
                         ),
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: DropdownButtonFormField<int>(
-                          key: const Key('shirtNumberField'),
-                          initialValue: _shirtNumber,
-                          isExpanded: true,
-                          menuMaxHeight: 360,
-                          dropdownColor: const Color(0xFF143323),
-                          icon: const Icon(Icons.keyboard_arrow_down_rounded),
-                          hint: Text(
-                            'Forma No',
-                            style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.38),
+                      const SizedBox(height: 14),
+                      SizedBox(
+                        height: 30,
+                        child: Row(
+                          children: [
+                            Text(
+                              'POZİSYONUNU SEÇ',
+                              style: WK.display(15, color: WK.ink),
                             ),
-                          ),
-                          decoration: _inputDecoration(),
-                          items: List.generate(
-                            99,
-                            (index) => DropdownMenuItem(
-                              value: index + 1,
-                              child: Text('${index + 1}'),
-                            ),
-                          ),
-                          onChanged: (value) =>
-                              setState(() => _shirtNumber = value),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 22),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'Pozisyonunu seç',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 180),
-                        child: _position == null
-                            ? const SizedBox.shrink()
-                            : Container(
-                                key: ValueKey(_position),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 11,
-                                  vertical: 5,
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                _position == null
+                                    ? 'Sahada bir mevkiye dokun'
+                                    : _positionName(_position!),
+                                style: WK.body(
+                                  12,
+                                  color: _position == null ? WK.muted : _accent,
+                                  weight: FontWeight.w700,
                                 ),
-                                decoration: BoxDecoration(
-                                  color: _accent.withValues(alpha: 0.13),
-                                  borderRadius: BorderRadius.circular(20),
-                                ),
-                                child: Text(
-                                  _position!,
-                                  style: const TextStyle(
-                                    color: _accent,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w900,
-                                  ),
-                                ),
+                                textAlign: TextAlign.right,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                               ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        height: pitchHeight,
+                        child: _PositionPitch(
+                          selectedPosition: _position,
+                          onSelected: (value) =>
+                              setState(() => _position = value),
+                        ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 10),
-                  _PositionPitch(
-                    selectedPosition: _position,
-                    onSelected: (value) => setState(() => _position = value),
-                  ),
-                ],
+                ),
               ),
-            ),
-          ),
+            );
+          },
         ),
       ),
       bottomNavigationBar: SafeArea(
@@ -276,19 +222,20 @@ class _CreateCareerScreenState extends State<CreateCareerScreen> {
                     borderRadius: BorderRadius.circular(16),
                   ),
                 ),
-                child: const Row(
+                child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Text(
                       'DEVAM ET',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 1.1,
+                      style: WK.display(
+                        17,
+                        color: _canContinue
+                            ? WK.onAccent
+                            : Colors.white.withValues(alpha: 0.3),
                       ),
                     ),
-                    SizedBox(width: 8),
-                    Icon(Icons.arrow_forward_rounded, size: 20),
+                    const SizedBox(width: 8),
+                    const Icon(Icons.arrow_forward_rounded, size: 20),
                   ],
                 ),
               ),
@@ -299,13 +246,119 @@ class _CreateCareerScreenState extends State<CreateCareerScreen> {
     );
   }
 
+  static String _positionName(String position) => switch (position) {
+    'ST' => 'Santrfor',
+    'LW' => 'Sol kanat',
+    'RW' => 'Sağ kanat',
+    'CAM' => 'Ofansif orta saha',
+    'LM' => 'Sol orta saha',
+    'RM' => 'Sağ orta saha',
+    'CM' => 'Merkez orta saha',
+    'CDM' => 'Defansif orta saha',
+    'LB' => 'Sol bek',
+    'CB' => 'Stoper',
+    'RB' => 'Sağ bek',
+    'GK' => 'Kaleci',
+    _ => position,
+  };
+
+  Widget _fieldLabel(String text) => Padding(
+    padding: const EdgeInsets.only(left: 2, bottom: 5),
+    child: Text(
+      text,
+      style: WK.body(11, color: WK.muted, weight: FontWeight.w800),
+    ),
+  );
+
+  Widget _buildFields() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _fieldLabel('OYUNCU ADIN'),
+            TextField(
+              key: const Key('playerNameField'),
+              controller: _nameController,
+              textCapitalization: TextCapitalization.words,
+              textInputAction: TextInputAction.done,
+              maxLength: 24,
+              onChanged: (_) => setState(() {}),
+              style: const TextStyle(fontWeight: FontWeight.w700),
+              decoration: _inputDecoration(hintText: 'Ad')
+                  .copyWith(counterText: ''),
+            ),
+          ],
+        ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _fieldLabel('ÜLKE'),
+            DropdownButtonFormField<String>(
+              key: const Key('nationalityField'),
+              initialValue: _nationality,
+              isExpanded: true,
+              menuMaxHeight: 360,
+              dropdownColor: const Color(0xFF143323),
+              icon: const Icon(Icons.keyboard_arrow_down_rounded),
+              hint: Text(
+                'Uyruk',
+                style: TextStyle(color: Colors.white.withValues(alpha: 0.38)),
+              ),
+              decoration: _inputDecoration(),
+              items: _nationalities
+                  .map(
+                    (country) => DropdownMenuItem(
+                      value: country,
+                      child: Text(country, overflow: TextOverflow.ellipsis),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (value) => setState(() => _nationality = value),
+            ),
+          ],
+        ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _fieldLabel('FORMA'),
+            DropdownButtonFormField<int>(
+              key: const Key('shirtNumberField'),
+              initialValue: _shirtNumber,
+              isExpanded: true,
+              menuMaxHeight: 360,
+              dropdownColor: const Color(0xFF143323),
+              icon: const Icon(Icons.keyboard_arrow_down_rounded),
+              hint: Text(
+                'Forma No',
+                style: TextStyle(color: Colors.white.withValues(alpha: 0.38)),
+              ),
+              decoration: _inputDecoration(),
+              items: List.generate(
+                99,
+                (index) => DropdownMenuItem(
+                  value: index + 1,
+                  child: Text('${index + 1}'),
+                ),
+              ),
+              onChanged: (value) => setState(() => _shirtNumber = value),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
   InputDecoration _inputDecoration({String? hintText}) {
     return InputDecoration(
       hintText: hintText,
       hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.38)),
       filled: true,
       fillColor: Colors.white.withValues(alpha: 0.055),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 17, vertical: 17),
+      isDense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
         borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.09)),
@@ -319,9 +372,14 @@ class _CreateCareerScreenState extends State<CreateCareerScreen> {
 }
 
 class _SelectedAvatar extends StatelessWidget {
-  const _SelectedAvatar({required this.avatarId, required this.onTap});
+  const _SelectedAvatar({
+    required this.avatarId,
+    required this.profile,
+    required this.onTap,
+  });
 
   final int avatarId;
+  final CareerProfile profile;
   final VoidCallback onTap;
 
   @override
@@ -329,63 +387,39 @@ class _SelectedAvatar extends StatelessWidget {
     return Semantics(
       button: true,
       label: 'Oyuncu görünümünü seç',
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(15),
-        child: InkWell(
-          key: const Key('avatarSelector'),
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(15),
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
-                width: 70,
-                height: 94,
-                padding: const EdgeInsets.all(3),
+      child: GestureDetector(
+        key: const Key('avatarSelector'),
+        onTap: onTap,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            AspectRatio(
+              key: Key('selectedAvatar_$avatarId'),
+              aspectRatio: 1086 / 1460,
+              child: FcPlayerCard(profile: profile, showShirtNumber: true),
+            ),
+            Positioned(
+              right: -2,
+              bottom: 0,
+              child: Container(
+                width: 34,
+                height: 34,
                 decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.32),
-                  borderRadius: BorderRadius.circular(15),
-                  border: Border.all(
-                    color: const Color(0xFFC8FF4D).withValues(alpha: 0.8),
-                    width: 1.3,
-                  ),
+                  color: WK.accent,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: WK.bg, width: 2.5),
+                  boxShadow: const [
+                    BoxShadow(color: Color(0x66C8FF4D), blurRadius: 10),
+                  ],
                 ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(11),
-                  child: Image.asset(
-                    'assets/players/avatar_$avatarId.webp',
-                    key: Key('selectedAvatar_$avatarId'),
-                    fit: BoxFit.cover,
-                    alignment: Alignment.topCenter,
-                    cacheWidth: 210,
-                  ),
+                child: const Icon(
+                  Icons.edit_rounded,
+                  size: 16,
+                  color: WK.onAccent,
                 ),
               ),
-              Positioned(
-                right: -5,
-                bottom: -5,
-                child: Container(
-                  width: 25,
-                  height: 25,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFC8FF4D),
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: const Color(0xFF071A12),
-                      width: 2,
-                    ),
-                  ),
-                  child: const Icon(
-                    Icons.edit_rounded,
-                    size: 13,
-                    color: Color(0xFF092115),
-                  ),
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -393,108 +427,131 @@ class _SelectedAvatar extends StatelessWidget {
 }
 
 class _AvatarPicker extends StatelessWidget {
-  const _AvatarPicker({required this.selectedAvatarId});
+  const _AvatarPicker({required this.selectedAvatarId, required this.preview});
 
   final int selectedAvatarId;
+  final CareerProfile preview;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Center(
-            child: Container(
-              width: 42,
-              height: 4,
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.18),
-                borderRadius: BorderRadius.circular(99),
-              ),
-            ),
-          ),
-          const SizedBox(height: 18),
-          const Text(
-            'GÖRÜNÜMÜNÜ SEÇ',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w900,
-              letterSpacing: 1.2,
-            ),
-          ),
-          const SizedBox(height: 14),
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: 6,
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 3,
-              childAspectRatio: 0.84,
-              crossAxisSpacing: 10,
-              mainAxisSpacing: 10,
-            ),
-            itemBuilder: (context, index) {
-              final avatarId = index + 1;
-              final selected = avatarId == selectedAvatarId;
-              return Material(
-                color: Colors.transparent,
-                borderRadius: BorderRadius.circular(14),
-                child: InkWell(
-                  key: Key('avatarOption_$avatarId'),
-                  onTap: () => Navigator.of(context).pop(avatarId),
-                  borderRadius: BorderRadius.circular(14),
-                  child: Container(
-                    padding: const EdgeInsets.all(3),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.26),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: selected
-                            ? const Color(0xFFC8FF4D)
-                            : Colors.white.withValues(alpha: 0.09),
-                        width: selected ? 2 : 1,
-                      ),
-                    ),
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(10),
-                          child: Image.asset(
-                            'assets/players/avatar_$avatarId.webp',
-                            fit: BoxFit.cover,
-                            alignment: Alignment.topCenter,
-                            cacheWidth: 260,
-                          ),
-                        ),
-                        if (selected)
-                          Positioned(
-                            right: 6,
-                            top: 6,
-                            child: Container(
-                              width: 23,
-                              height: 23,
-                              decoration: const BoxDecoration(
-                                color: Color(0xFFC8FF4D),
-                                shape: BoxShape.circle,
-                              ),
-                              child: const Icon(
-                                Icons.check_rounded,
-                                size: 16,
-                                color: Color(0xFF092115),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 42,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(99),
                   ),
                 ),
-              );
-            },
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Text(
+                    'GÖRÜNÜMÜNÜ SEÇ',
+                    style: WK.display(18, color: WK.ink, letterSpacing: 1),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Kartın böyle görünecek',
+                      textAlign: TextAlign.right,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: WK.body(
+                        12,
+                        color: WK.muted,
+                        weight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: 6,
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 3,
+                  childAspectRatio: 1086 / 1460,
+                  crossAxisSpacing: 8,
+                  mainAxisSpacing: 8,
+                ),
+                itemBuilder: (context, index) {
+                  final avatarId = index + 1;
+                  final selected = avatarId == selectedAvatarId;
+                  final profile = CareerProfile.create(
+                    name: preview.name,
+                    nationality: preview.nationality,
+                    shirtNumber: preview.shirtNumber,
+                    position: preview.position,
+                    avatarId: avatarId,
+                  );
+                  return GestureDetector(
+                    key: Key('avatarOption_$avatarId'),
+                    onTap: () => Navigator.of(context).pop(avatarId),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 160),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: selected ? WK.accent : Colors.transparent,
+                          width: 2,
+                        ),
+                        boxShadow: selected
+                            ? const [
+                                BoxShadow(
+                                  color: Color(0x55C8FF4D),
+                                  blurRadius: 16,
+                                ),
+                              ]
+                            : const [],
+                      ),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          FcPlayerCard(
+                            profile: profile,
+                            backdrop: const Color(0xFF10291C),
+                            showShirtNumber: true,
+                          ),
+                          if (selected)
+                            Positioned(
+                              right: 4,
+                              top: 4,
+                              child: Container(
+                                width: 22,
+                                height: 22,
+                                decoration: const BoxDecoration(
+                                  color: WK.accent,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(
+                                  Icons.check_rounded,
+                                  size: 15,
+                                  color: WK.onAccent,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -526,8 +583,7 @@ class _PositionPitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AspectRatio(
-      aspectRatio: 0.78,
+    return SizedBox.expand(
       child: Container(
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
@@ -611,8 +667,8 @@ class _PositionButton extends StatelessWidget {
               label,
               style: TextStyle(
                 color: selected ? const Color(0xFF092115) : Colors.white,
-                fontSize: label.length > 2 ? 11 : 12,
-                fontWeight: FontWeight.w900,
+                fontFamily: WK.displayFont,
+                fontSize: label.length > 2 ? 11 : 12.5,
                 letterSpacing: 0.5,
               ),
             ),

@@ -7,9 +7,13 @@ class FcPlayerCard extends StatelessWidget {
     super.key,
     required this.profile,
     this.backdrop = const Color(0xFF071A12),
+    this.showShirtNumber = false,
   });
 
   final CareerProfile profile;
+
+  /// Kartın sağ üstünde forma numarasını gösterir (oluşturma önizlemesi).
+  final bool showShirtNumber;
 
   /// Kart görselinin siyah zemini bu renge eritilir; kartın üstünde durduğu
   /// yüzeyin rengiyle aynı olmalı.
@@ -76,6 +80,35 @@ class FcPlayerCard extends StatelessWidget {
                   ],
                 ),
               ),
+              if (showShirtNumber)
+                Positioned(
+                  right: 47,
+                  top: 60,
+                  child: Column(
+                    children: [
+                      Text(
+                        '${profile.shirtNumber}',
+                        key: const Key('cardShirtNumber'),
+                        style: const TextStyle(
+                          color: ink,
+                          fontSize: 22,
+                          fontWeight: FontWeight.w900,
+                          height: 1,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      const Text(
+                        'NO',
+                        style: TextStyle(
+                          color: ink,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 1,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               Positioned(
                 left: 48,
                 right: 48,
