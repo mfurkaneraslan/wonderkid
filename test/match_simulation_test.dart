@@ -130,16 +130,23 @@ void main() {
       expect(first.playerShotsOnTarget, lessThanOrEqualTo(first.playerShots));
       expect(first.playerTurnovers, greaterThanOrEqualTo(0));
       final actions = first.events.where((event) => !event.isGoal);
+      expect(actions, isNotEmpty);
+      // Oyuncu kendi kendine aksiyona girmez: bütün katkısı karar anlarından.
+      final name = profile.name;
+      expect(
+        first.events.every(
+          (event) =>
+              event.scorer != name &&
+              event.assist != name &&
+              !(event.description ?? '').contains(name),
+        ),
+        isTrue,
+      );
+      expect(first.playerGoals, 0);
+      expect(first.playerShots, 0);
       if (first.minutesPlayed > 0) {
-        expect(actions, isNotEmpty);
-        expect(
-          actions.every(
-            (event) =>
-                event.minute >= first.entryMinute! &&
-                event.minute <= first.exitMinute!,
-          ),
-          isTrue,
-        );
+        expect(first.decisionMinutes, isNotEmpty);
+        expect(first.decisionMinutes.every(first.isPlayerOnPitch), isTrue);
       }
       expect(
         first.events.map((event) => event.minute),

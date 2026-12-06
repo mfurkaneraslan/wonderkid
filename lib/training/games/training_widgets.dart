@@ -21,7 +21,7 @@ class _TrainingStartView extends StatelessWidget {
         : (Icons.timer_outlined, '20 saniye'),
     (Icons.favorite_rounded, '3 can'),
     switch (attribute) {
-      TrainingAttribute.shooting => (Icons.flag_rounded, '10 hedef'),
+      TrainingAttribute.shooting => (Icons.flag_rounded, '8 isabet'),
       TrainingAttribute.passing => (Icons.flag_rounded, '4 desen'),
       TrainingAttribute.physical => (Icons.flag_rounded, 'Dengede kal'),
       _ => (Icons.stars_rounded, 'Puan topla'),

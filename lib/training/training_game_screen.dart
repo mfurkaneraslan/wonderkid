@@ -76,6 +76,8 @@ class _TrainingGameScreenState extends State<TrainingGameScreen>
   Timer? _lifeLossTimer;
   Timer? _paceTickTimer;
   Timer? _shootingTargetTimer;
+  Timer? _shotMoveTimer;
+  static const _shootingGoal = 8;
   Timer? _dribbleTimer;
   Timer? _passingPreviewTimer;
   Timer? _physicalTimer;
@@ -102,6 +104,8 @@ class _TrainingGameScreenState extends State<TrainingGameScreen>
   bool _shotStartedFromBall = false;
   bool _shotTargetVisible = false;
   Offset _shotTarget = const Offset(0.5, 0.5);
+  double _shotPhase = 0;
+  bool _shotBullseye = false;
   Offset? _shotDragEnd;
   Offset _shotDestination = Offset.zero;
   String? _shotFeedback;
@@ -370,9 +374,9 @@ class _TrainingGameScreenState extends State<TrainingGameScreen>
       1.0,
     );
     final difficulty =
-        (1.30 + (elapsedRatio * 2.70)) * _statDifficultyMultiplier;
+        (0.90 + (elapsedRatio * 1.30)) * _statDifficultyMultiplier;
     final driftInterval =
-        (0.54 - (elapsedRatio * 0.29) - (_statDifficultyTier * 0.025)).clamp(
+        (0.70 - (elapsedRatio * 0.25) - (_statDifficultyTier * 0.025)).clamp(
           0.18,
           0.62,
         );
@@ -387,19 +391,19 @@ class _TrainingGameScreenState extends State<TrainingGameScreen>
           nextDrift = nextDrift.isNegative ? -0.48 : 0.48;
         }
         _physicalDrift = nextDrift;
-        _physicalVelocity += _physicalDrift * 0.090 * difficulty;
+        _physicalVelocity += _physicalDrift * 0.060 * difficulty;
       }
 
       final control =
           (_physicalRightHeld ? 1.0 : 0.0) - (_physicalLeftHeld ? 1.0 : 0.0);
-      final outwardPull = _physicalPosition * 1.02 * difficulty;
-      final randomPull = _physicalDrift * 0.70 * difficulty;
+      final outwardPull = _physicalPosition * 0.90 * difficulty;
+      final randomPull = _physicalDrift * 0.50 * difficulty;
       _physicalVelocity +=
-          (outwardPull + randomPull + (control * 2.35)) * deltaSeconds;
-      _physicalVelocity *= 0.993 - (elapsedRatio * 0.001);
+          (outwardPull + randomPull + (control * 3.0)) * deltaSeconds;
+      _physicalVelocity *= 0.985;
       _physicalPosition += _physicalVelocity * deltaSeconds;
 
-      if (_physicalPosition.abs() >= 0.93) {
+      if (_physicalPosition.abs() >= 1.0) {
         fell = true;
         _physicalPosition = 0;
         _physicalVelocity = 0;
@@ -543,9 +547,10 @@ class _TrainingGameScreenState extends State<TrainingGameScreen>
 
     void showTarget() {
       _shotTarget = Offset(
-        0.14 + (_random.nextDouble() * 0.72),
-        0.16 + (_random.nextDouble() * 0.68),
+        0.3 + (_random.nextDouble() * 0.4),
+        0.5 + (_random.nextDouble() * 0.3),
       );
+      _shotPhase = _random.nextDouble() * pi * 2;
       _shotTargetVisible = true;
       _shotHitTarget = null;
       _shotDragEnd = null;
@@ -557,9 +562,17 @@ class _TrainingGameScreenState extends State<TrainingGameScreen>
       setState(showTarget);
     }
 
-    final targetMilliseconds = (3000 - (_statDifficultyTier * 250)).clamp(
-      2200,
-      3500,
+    // Hedef yavaşça sağa sola kayar; şut değeri arttıkça hızlanır.
+    _shotMoveTimer?.cancel();
+    _shotMoveTimer = Timer.periodic(const Duration(milliseconds: 33), (_) {
+      if (!mounted || _finished || _gamePaused || !_shotTargetVisible) return;
+      if (_shotAnimating) return;
+      setState(() => _shotPhase += 0.033 * _shotDriftSpeed);
+    });
+
+    final targetMilliseconds = (4500 - (_statDifficultyTier * 400)).clamp(
+      3000,
+      5500,
     );
     _shootingTargetTimer = Timer(
       Duration(milliseconds: targetMilliseconds),
@@ -580,20 +593,34 @@ class _TrainingGameScreenState extends State<TrainingGameScreen>
     );
   }
 
+  double get _shotDriftSpeed =>
+      (0.9 + _statDifficultyTier * 0.3).clamp(0.4, 2.0).toDouble();
+
+  /// Hedef halkasının yarıçapı: büyük ve affedici, yüksek değerde küçülür.
+  double get _shotTargetRadius =>
+      ((_shotFieldWidth * 0.19) - (_statDifficultyTier * 4))
+          .clamp(46.0, 84.0)
+          .toDouble();
+
   Offset get _shotBallCenter =>
       Offset(_shotFieldWidth / 2, _shotFieldHeight - 59);
 
-  Offset get _shotTargetCenter => Offset(
-    (_shotFieldWidth * 0.17) + (_shotFieldWidth * 0.66 * _shotTarget.dx),
-    28 + (_shotFieldHeight * 0.27 * _shotTarget.dy),
-  );
+  Offset get _shotTargetCenter {
+    final radius = _shotTargetRadius;
+    final sway = sin(_shotPhase) * 0.22;
+    final x = (_shotTarget.dx + sway).clamp(0.0, 1.0);
+    return Offset(
+      radius + 8 + (_shotFieldWidth - 2 * radius - 16) * x,
+      28 + (_shotFieldHeight * 0.36 * _shotTarget.dy),
+    );
+  }
 
   void _beginShot(DragStartDetails details) {
     if (_finished || _gamePaused || _shotAnimating || !_shotTargetVisible) {
       return;
     }
     _shotStartedFromBall =
-        (details.localPosition - _shotBallCenter).distance <= 48;
+        (details.localPosition - _shotBallCenter).distance <= 56;
     _shotDragEnd = details.localPosition;
   }
 
@@ -601,7 +628,7 @@ class _TrainingGameScreenState extends State<TrainingGameScreen>
     if (!_shotStartedFromBall || _finished || _gamePaused || _shotAnimating) {
       return;
     }
-    _shotDragEnd = details.localPosition;
+    setState(() => _shotDragEnd = details.localPosition);
   }
 
   void _releaseShot(DragEndDetails details) {
@@ -616,7 +643,7 @@ class _TrainingGameScreenState extends State<TrainingGameScreen>
       return;
     }
 
-    final minimumSwipeSpeed = 520 + (_statDifficultyTier * 50);
+    final minimumSwipeSpeed = 300 + (_statDifficultyTier * 40);
     final swipeSpeed = details.velocity.pixelsPerSecond.distance;
     if (swipeSpeed < minimumSwipeSpeed) {
       setState(() {
@@ -628,17 +655,38 @@ class _TrainingGameScreenState extends State<TrainingGameScreen>
     }
 
     _shootingTargetTimer?.cancel();
-    final destination = _shotDragEnd!;
-    final targetRadius = (48 - (_statDifficultyTier * 2)).clamp(40, 54);
-    final hitTarget =
-        (destination - _shotTargetCenter).distance <= targetRadius;
+    // Sadece yön önemli: top, kaydırma doğrultusunda hedefin hizasına uçar.
+    final ball = _shotBallCenter;
+    final target = _shotTargetCenter;
+    final direction = _shotDragEnd! - ball;
+    Offset destination;
+    var distance = double.infinity;
+    if (direction.dy < -8) {
+      final t = (target.dy - ball.dy) / direction.dy;
+      destination = ball + direction * t;
+      distance = (destination - target).distance;
+    } else {
+      destination = Offset(ball.dx + direction.dx * 3, ball.dy - 40);
+    }
+    destination = Offset(
+      destination.dx.clamp(-20.0, _shotFieldWidth + 20),
+      destination.dy,
+    );
+    final radius = _shotTargetRadius;
+    final hitTarget = distance <= radius;
+    final bullseye = distance <= radius * 0.34;
     setState(() {
       _shotDestination = destination;
       _shotHitTarget = hitTarget;
+      _shotBullseye = bullseye;
       _shotTargetVisible = false;
       _shotAnimating = true;
       _shotStartedFromBall = false;
-      _shotFeedback = hitTarget ? 'İSABET!' : 'KAÇTI';
+      _shotFeedback = !hitTarget
+          ? 'KAÇTI'
+          : bullseye
+          ? 'TAM ORTA!'
+          : 'İSABET!';
     });
     _shotController.forward(from: 0);
   }
@@ -652,7 +700,7 @@ class _TrainingGameScreenState extends State<TrainingGameScreen>
         _lastSuccess = true;
         _score++;
       });
-      if (_score >= 10) {
+      if (_score >= _shootingGoal) {
         _finish();
       } else {
         _startShootingTarget();
@@ -1039,6 +1087,7 @@ class _TrainingGameScreenState extends State<TrainingGameScreen>
     _lifeLossTimer?.cancel();
     _paceTickTimer?.cancel();
     _shootingTargetTimer?.cancel();
+    _shotMoveTimer?.cancel();
     _dribbleTimer?.cancel();
     _passingPreviewTimer?.cancel();
     _physicalTimer?.cancel();
@@ -1093,7 +1142,7 @@ class _TrainingGameScreenState extends State<TrainingGameScreen>
   TrainingResult get _result {
     final grade = switch (widget.attribute) {
       TrainingAttribute.passing => _score >= 4 ? 'A' : 'D',
-      TrainingAttribute.shooting => _score >= 10 ? 'A' : 'D',
+      TrainingAttribute.shooting => _score >= _shootingGoal ? 'A' : 'D',
       _ => switch (_score) {
         >= 18 => 'S',
         >= 14 => 'A',
@@ -1108,7 +1157,7 @@ class _TrainingGameScreenState extends State<TrainingGameScreen>
       grade: grade,
       isSuccessful: switch (widget.attribute) {
         TrainingAttribute.passing => _score >= 4 && _lives > 0,
-        TrainingAttribute.shooting => _score >= 10 && _lives > 0,
+        TrainingAttribute.shooting => _score >= _shootingGoal && _lives > 0,
         _ => _secondsLeft == 0 && _lives > 0,
       },
       statIncrease: widget.statIncrease,
@@ -1122,6 +1171,7 @@ class _TrainingGameScreenState extends State<TrainingGameScreen>
     _lifeLossTimer?.cancel();
     _paceTickTimer?.cancel();
     _shootingTargetTimer?.cancel();
+    _shotMoveTimer?.cancel();
     _dribbleTimer?.cancel();
     _passingPreviewTimer?.cancel();
     _physicalTimer?.cancel();
@@ -1235,7 +1285,7 @@ class _TrainingGameScreenState extends State<TrainingGameScreen>
               icon: Icons.stars_rounded,
               text: switch (widget.attribute) {
                 TrainingAttribute.passing => '$_score/4',
-                TrainingAttribute.shooting => '$_score/10',
+                TrainingAttribute.shooting => '$_score/$_shootingGoal',
                 _ => '$_score',
               },
             ),
@@ -1445,10 +1495,10 @@ class _TrainingGameScreenState extends State<TrainingGameScreen>
                 ),
                 if (_shotTargetVisible)
                   Positioned(
-                    left: _shotTargetCenter.dx - 32,
-                    top: _shotTargetCenter.dy - 32,
-                    width: 64,
-                    height: 64,
+                    left: _shotTargetCenter.dx - _shotTargetRadius,
+                    top: _shotTargetCenter.dy - _shotTargetRadius,
+                    width: _shotTargetRadius * 2,
+                    height: _shotTargetRadius * 2,
                     child: TweenAnimationBuilder<double>(
                       key: const Key('shootingTarget'),
                       tween: Tween(begin: 0.4, end: 1),
@@ -1456,35 +1506,18 @@ class _TrainingGameScreenState extends State<TrainingGameScreen>
                       curve: Curves.easeOutBack,
                       builder: (context, scale, child) =>
                           Transform.scale(scale: scale, child: child),
-                      child: Container(
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: _accent.withValues(alpha: 0.18),
-                          border: Border.all(color: _accent, width: 3),
-                          boxShadow: [
-                            BoxShadow(
-                              color: _accent.withValues(alpha: 0.55),
-                              blurRadius: 18,
-                            ),
-                          ],
-                        ),
-                        alignment: Alignment.center,
-                        child: Container(
-                          width: 34,
-                          height: 34,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(color: Colors.white, width: 2),
-                          ),
-                          alignment: Alignment.center,
-                          child: Container(
-                            width: 12,
-                            height: 12,
-                            decoration: const BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: _accent,
-                            ),
-                          ),
+                      child: const CustomPaint(painter: _DartTargetPainter()),
+                    ),
+                  ),
+                if (_shotTargetVisible &&
+                    _shotStartedFromBall &&
+                    _shotDragEnd != null)
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: CustomPaint(
+                        painter: _AimLinePainter(
+                          from: _shotBallCenter,
+                          to: _shotDragEnd!,
                         ),
                       ),
                     ),
@@ -1501,7 +1534,9 @@ class _TrainingGameScreenState extends State<TrainingGameScreen>
                       style: WK
                           .display(
                             26,
-                            color: _shotHitTarget == true ? _accent : WK.danger,
+                            color: _shotHitTarget == true
+                                ? (_shotBullseye ? WK.gold : _accent)
+                                : WK.danger,
                             letterSpacing: 1,
                           )
                           .copyWith(
@@ -1867,7 +1902,7 @@ _TrainingInfo _trainingInfo(TrainingAttribute attribute) => switch (attribute) {
   ),
   TrainingAttribute.shooting => const _TrainingInfo(
     title: 'Şut',
-    instruction: 'Hedef kaybolmadan hızlı swipe yap. 10 hedefi vur.',
+    instruction: 'Topu hedefe doğru kaydır. Halkaya 8 kez isabet ettir.',
     icon: Icons.sports_soccer_rounded,
   ),
   TrainingAttribute.passing => const _TrainingInfo(

@@ -151,7 +151,7 @@ class _OverallProgressIndicator extends StatelessWidget {
 
 String _gameHint(TrainingAttribute attribute) => switch (attribute) {
   TrainingAttribute.pace => 'Refleks • yanan hedefe dokun',
-  TrainingAttribute.shooting => 'Kaydır • 10 hedefi vur',
+  TrainingAttribute.shooting => 'Nişan • topu halkaya gönder',
   TrainingAttribute.passing => 'Hafıza • deseni tekrar çiz',
   TrainingAttribute.dribbling => 'Çeviklik • konilerden kaç',
   TrainingAttribute.defending => 'Kontrol • topları yakala',

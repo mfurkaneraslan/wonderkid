@@ -635,3 +635,79 @@ class _ArenaHint extends StatelessWidget {
     );
   }
 }
+
+/// Bölmeli yuvarlak şut hedefi: halkalar ve sektör çizgileri.
+class _DartTargetPainter extends CustomPainter {
+  const _DartTargetPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = Offset(size.width / 2, size.height / 2);
+    final r = size.shortestSide / 2;
+    canvas.drawCircle(
+      c,
+      r,
+      Paint()
+        ..color = WK.accent.withValues(alpha: 0.35)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 14),
+    );
+    final rings = [
+      (1.0, const Color(0xFF0B2A1C)),
+      (0.84, WK.accent.withValues(alpha: 0.55)),
+      (0.66, const Color(0xFF0B2A1C)),
+      (0.5, WK.accent.withValues(alpha: 0.85)),
+      (0.34, const Color(0xFF0B2A1C)),
+      (0.18, WK.gold),
+    ];
+    for (final (factor, color) in rings) {
+      canvas.drawCircle(c, r * factor, Paint()..color = color);
+    }
+    final sector = Paint()
+      ..color = Colors.white.withValues(alpha: 0.35)
+      ..strokeWidth = 1.2;
+    for (var i = 0; i < 8; i++) {
+      final angle = i * pi / 4;
+      final dir = Offset(cos(angle), sin(angle));
+      canvas.drawLine(c + dir * r * 0.18, c + dir * r, sector);
+    }
+    canvas.drawCircle(
+      c,
+      r - 1,
+      Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.5,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+/// Kaydırırken topun gideceği doğrultuyu gösteren kesikli nişan çizgisi.
+class _AimLinePainter extends CustomPainter {
+  const _AimLinePainter({required this.from, required this.to});
+
+  final Offset from;
+  final Offset to;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final delta = to - from;
+    if (delta.distance < 12 || delta.dy > -4) return;
+    final direction = delta / delta.distance;
+    final paint = Paint()
+      ..color = Colors.white.withValues(alpha: 0.55)
+      ..strokeWidth = 2.5
+      ..strokeCap = StrokeCap.round;
+    for (var d = 30.0; d < size.height * 1.4; d += 16) {
+      final a = from + direction * d;
+      if (a.dy < 0 || a.dx < 0 || a.dx > size.width) break;
+      canvas.drawLine(a, from + direction * (d + 7), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _AimLinePainter oldDelegate) =>
+      oldDelegate.to != to || oldDelegate.from != from;
+}

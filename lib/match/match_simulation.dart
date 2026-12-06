@@ -177,13 +177,13 @@ class CareerMatchEngine {
       clubRating: offer.club.rating,
       minutesShare: minutesShare,
     );
-    final homeGoals = _generateGoals(
+    var homeGoals = _generateGoals(
       random,
       1.35 +
           ratingDiff / 13 +
           (fixture.isHome ? impact.attack : -impact.defence),
     );
-    final awayGoals = _generateGoals(
+    var awayGoals = _generateGoals(
       random,
       1.15 -
           ratingDiff / 13 +
@@ -191,6 +191,16 @@ class CareerMatchEngine {
     );
     final events = <CareerMatchEvent>[];
     final occupiedMinutes = <int>{};
+    // Oyuncunun dahil olacağı anlar maçta karar anına dönüşür; oyuncu hiçbir
+    // zaman kendi kendine şut, pas ya da çalım yapmaz.
+    final involvementMinutes = <int>[];
+    var userGoalsRemoved = 0;
+
+    bool onPitch(int minute) =>
+        entryMinute != null &&
+        exitMinute != null &&
+        minute >= entryMinute &&
+        minute <= exitMinute;
 
     void addGoals({required bool home, required int count}) {
       final isUserTeam = fixture.isHome == home;
@@ -202,37 +212,36 @@ class CareerMatchEngine {
         }
         occupiedMinutes.add(minute);
 
-        final userOnPitch =
+        final userInvolved =
             isUserTeam &&
-            entryMinute != null &&
-            exitMinute != null &&
-            minute >= entryMinute &&
-            minute <= exitMinute;
-        final userScores =
-            userOnPitch &&
-            random.nextDouble() < _playerGoalShare(profile.position);
-        final scorer = userScores
-            ? profile.name
-            : _pickScorer(
-                roster,
-                random,
-                fallback: home ? homeClub.name : awayClub.name,
-              );
-
-        final userAssists =
-            userOnPitch &&
-            !userScores &&
-            random.nextDouble() < _playerAssistShare(profile.position);
-        final assist = userAssists
-            ? profile.name
-            : _pickAssistant(
-                roster,
-                random,
-                scorer: scorer,
-                fallback: home
-                    ? '${homeClub.name} takım arkadaşı'
-                    : '${awayClub.name} takım arkadaşı',
-              );
+            onPitch(minute) &&
+            profile.position != 'GK' &&
+            random.nextDouble() <
+                _playerGoalShare(profile.position) +
+                    _playerAssistShare(profile.position);
+        final scorer = _pickScorer(
+          roster
+              .where((player) => player.shortName != profile.name)
+              .toList(growable: false),
+          random,
+          fallback: home ? homeClub.name : awayClub.name,
+        );
+        final assist = _pickAssistant(
+          roster
+              .where((player) => player.shortName != profile.name)
+              .toList(growable: false),
+          random,
+          scorer: scorer,
+          fallback: home
+              ? '${homeClub.name} takım arkadaşı'
+              : '${awayClub.name} takım arkadaşı',
+        );
+        if (userInvolved) {
+          // Bu gol oyuncunun ayağından geçecekti: golü sil, kararı ona bırak.
+          involvementMinutes.add(minute);
+          userGoalsRemoved++;
+          continue;
+        }
         events.add(
           CareerMatchEvent(
             minute: minute,
@@ -246,115 +255,56 @@ class CareerMatchEngine {
 
     addGoals(home: true, count: homeGoals);
     addGoals(home: false, count: awayGoals);
-    final playerGoals = events
-        .where((event) => event.isGoal && event.scorer == profile.name)
-        .length;
-    final playerAssists = events
-        .where((event) => event.isGoal && event.assist == profile.name)
-        .length;
+    if (fixture.isHome) {
+      homeGoals -= userGoalsRemoved;
+    } else {
+      awayGoals -= userGoalsRemoved;
+    }
     final minutesPlayed = entryMinute == null || exitMinute == null
         ? 0
         : max(0, exitMinute - entryMinute + 1);
-    final shotVolume = switch (profile.position) {
-      'ST' => 4.2,
-      'LW' || 'RW' => 3.4,
-      'CAM' || 'LM' || 'RM' => 2.5,
-      'CM' || 'CDM' => 1.7,
-      'LB' || 'RB' || 'CB' => 0.8,
-      _ => 0.15,
-    };
-    final playerShots = minutesPlayed == 0
-        ? 0
-        : max(
-            playerGoals,
-            (shotVolume * minutesPlayed / 90 + random.nextDouble() * 1.8)
-                .round(),
-          );
-    final accuracy = (0.28 + profile.shooting / 180).clamp(0.32, 0.78);
-    final playerShotsOnTarget = max(
-      playerGoals,
-      min(playerShots, (playerShots * accuracy).round()),
-    );
-    final turnoverBase = switch (profile.position) {
-      'LW' || 'RW' || 'CAM' => 11.0,
-      'ST' || 'LM' || 'RM' => 8.5,
-      'CM' || 'CDM' => 7.0,
-      'LB' || 'RB' => 6.0,
-      'CB' => 4.0,
-      _ => 2.0,
-    };
-    final playerTurnovers = minutesPlayed == 0
-        ? 0
-        : max(
-            0,
-            ((turnoverBase - profile.dribbling / 18) * minutesPlayed / 90 +
-                    random.nextDouble() * 2.5)
-                .round(),
-          );
 
-    if (entryMinute != null && exitMinute != null) {
-      final teammate = _pickScorer(
-        userClubPlayers,
-        random,
-        fallback: offer.club.name,
-      );
-
-      void addAction(CareerMatchEventType type, String description) {
-        final firstMinute = max(2, entryMinute);
-        final lastMinute = min(89, exitMinute);
-        if (firstMinute > lastMinute) return;
-        int? minute;
-        for (var attempt = 0; attempt < 30; attempt++) {
-          final candidate =
-              firstMinute + random.nextInt(lastMinute - firstMinute + 1);
-          if (!occupiedMinutes.contains(candidate)) {
-            minute = candidate;
-            break;
-          }
-        }
-        if (minute == null) return;
-        occupiedMinutes.add(minute);
-        events.add(
-          CareerMatchEvent.action(
-            minute: minute,
-            type: type,
-            description: description,
-          ),
-        );
+    // Takımın geri kalanının aksiyonları maç akışını canlı tutar.
+    final teammates = userClubPlayers
+        .where((player) => player.shortName != profile.name)
+        .toList(growable: false);
+    String teammate() => teammates.isEmpty
+        ? '${offer.club.name} oyuncusu'
+        : teammates[random.nextInt(teammates.length)].shortName;
+    String rival() => opponentPlayers.isEmpty
+        ? '${fixture.opponent.name} oyuncusu'
+        : opponentPlayers[random.nextInt(opponentPlayers.length)].shortName;
+    final teamActionCount = 3 + random.nextInt(3);
+    for (var index = 0; index < teamActionCount; index++) {
+      var minute = 3 + random.nextInt(85);
+      var guard = 0;
+      while (occupiedMinutes.contains(minute) && guard++ < 30) {
+        minute = 3 + random.nextInt(85);
       }
-
-      final nonGoalShots = max(0, playerShots - playerGoals);
-      final savedShots = max(0, playerShotsOnTarget - playerGoals);
-      for (var index = 0; index < min(nonGoalShots, 3); index++) {
-        final onTarget = index < savedShots;
-        addAction(
+      if (occupiedMinutes.contains(minute)) continue;
+      occupiedMinutes.add(minute);
+      final (type, text) = switch (random.nextInt(5)) {
+        0 => (
           CareerMatchEventType.shot,
-          onTarget
-              ? '${profile.name} sert vurdu — kaleci çıkardı!'
-              : index.isEven
-              ? '${profile.name} şutunu çekti — üstten dışarı!'
-              : '${profile.name} denedi — top yandan auta gitti.',
-        );
-      }
-
-      for (var index = 0; index < min(playerTurnovers, 2); index++) {
-        addAction(
+          '${teammate()} vurdu, kaleci çıkardı.',
+        ),
+        1 => (
+          CareerMatchEventType.shot,
+          '${rival()} uzaktan denedi, top auta gitti.',
+        ),
+        2 => (
+          CareerMatchEventType.defending,
+          '${teammate()} son anda araya girdi.',
+        ),
+        3 => (CareerMatchEventType.pass, '${teammate()} kanattan orta açtı.'),
+        _ => (
           CareerMatchEventType.turnover,
-          index.isEven
-              ? '${profile.name} rakibini geçmek istedi ama topu kaybetti.'
-              : '${profile.name} baskı altında pas hatası yaptı.',
-        );
-      }
-
-      final positionActions = _positionActions(
-        profile: profile,
-        teammate: teammate,
+          '${rival()} topu kaptı, kontra atak!',
+        ),
+      };
+      events.add(
+        CareerMatchEvent.action(minute: minute, type: type, description: text),
       );
-      final extraActionCount = (minutesPlayed / 14).round().clamp(2, 6);
-      for (var index = 0; index < extraActionCount; index++) {
-        final action = positionActions[index % positionActions.length];
-        addAction(action.$1, action.$2);
-      }
     }
 
     events.sort((a, b) => a.minute.compareTo(b.minute));
@@ -362,17 +312,13 @@ class CareerMatchEngine {
     final opponentGoals = fixture.isHome ? awayGoals : homeGoals;
     final rating = squadStatus == PlayerSquadStatus.out
         ? null
-        : (6.35 +
-                  playerGoals * 1.05 +
-                  playerAssists * 0.65 +
-                  playerShotsOnTarget * 0.08 -
-                  playerTurnovers * 0.025 +
+        : (6.3 +
                   (userGoals > opponentGoals
-                      ? 0.35
+                      ? 0.3
                       : userGoals == opponentGoals
                       ? 0.05
-                      : -0.25) +
-                  random.nextDouble() * 0.55)
+                      : -0.2) +
+                  random.nextDouble() * 0.4)
               .clamp(4.5, 10.0)
               .toDouble();
 
@@ -383,15 +329,26 @@ class CareerMatchEngine {
                   random.nextDouble() * 2.5 * (profile.defending / 70))
               .round()
         : 0;
-    final decisionMinutes = <int>[];
+    final decisionMinutes = <int>[
+      for (final minute in involvementMinutes)
+        if (minute <= 88) minute,
+    ];
     if (entryMinute != null && exitMinute != null) {
       final decisionRandom = Random(baseSeed ^ 0x5bd1e995);
-      final firstMinute = max(5, entryMinute + 2);
-      final lastMinute = min(87, exitMinute - 1);
-      final count = minutesPlayed >= 45 ? 2 : 1;
+      final firstMinute = max(3, entryMinute + 1);
+      final lastMinute = min(88, exitMinute - 1);
+      // Oyuncunun maça dahil olduğu bütün anlar karar anıdır: tam maçta
+      // pozisyona göre 3-5 an.
+      final perNinety = switch (profile.position) {
+        'ST' || 'LW' || 'RW' || 'CAM' => 4.5,
+        'CM' || 'LM' || 'RM' => 4.0,
+        'GK' => 3.0,
+        _ => 3.2,
+      };
+      final count = max(1, min(6, (perNinety * minutesPlayed / 90).round()));
       for (
         var attempt = 0;
-        attempt < 40 &&
+        attempt < 80 &&
             decisionMinutes.length < count &&
             lastMinute > firstMinute;
         attempt++
@@ -400,7 +357,7 @@ class CareerMatchEngine {
             firstMinute + decisionRandom.nextInt(lastMinute - firstMinute + 1);
         if (occupiedMinutes.contains(candidate) ||
             occupiedMinutes.contains(candidate + 1) ||
-            decisionMinutes.any((minute) => (minute - candidate).abs() < 12)) {
+            decisionMinutes.any((minute) => (minute - candidate).abs() < 7)) {
           continue;
         }
         decisionMinutes.add(candidate);
@@ -418,11 +375,11 @@ class CareerMatchEngine {
       squadStatus: squadStatus,
       entryMinute: entryMinute,
       exitMinute: exitMinute,
-      playerGoals: playerGoals,
-      playerAssists: playerAssists,
-      playerShots: playerShots,
-      playerShotsOnTarget: playerShotsOnTarget,
-      playerTurnovers: playerTurnovers,
+      playerGoals: 0,
+      playerAssists: 0,
+      playerShots: 0,
+      playerShotsOnTarget: 0,
+      playerTurnovers: 0,
       playerRating: rating,
       decisionMinutes: List.unmodifiable(decisionMinutes),
       playerSaves: playerSaves,
@@ -593,58 +550,6 @@ class CareerMatchEngine {
     'CDM' || 'LB' || 'RB' => 0.14,
     _ => 0.04,
   };
-
-  static List<(CareerMatchEventType, String)> _positionActions({
-    required CareerProfile profile,
-    required String teammate,
-  }) {
-    final name = profile.name;
-    return switch (profile.position) {
-      'GK' => [
-        (CareerMatchEventType.defending, '$name köşeye giden topu çıkardı!'),
-        (CareerMatchEventType.pass, '$name oyunu hızlı bir pasla başlattı.'),
-        (
-          CareerMatchEventType.defending,
-          '$name zamanında çıkarak topu kontrol etti.',
-        ),
-      ],
-      'CB' || 'CDM' => [
-        (
-          CareerMatchEventType.defending,
-          '$name kritik bir müdahaleyle topu kazandı.',
-        ),
-        (CareerMatchEventType.pass, '$name uzun pasla $teammate\'i gördü.'),
-        (
-          CareerMatchEventType.defending,
-          '$name rakibinin şutuna geçit vermedi.',
-        ),
-      ],
-      'LB' || 'RB' || 'LM' || 'RM' || 'LW' || 'RW' => [
-        (CareerMatchEventType.dribble, '$name çizgide rakibini geçti.'),
-        (
-          CareerMatchEventType.pass,
-          '$name ortasını açtı, $teammate vurdu — üstten dışarı!',
-        ),
-        (
-          CareerMatchEventType.pass,
-          '$name ceza sahasına tehlikeli bir pas gönderdi.',
-        ),
-      ],
-      'ST' => [
-        (CareerMatchEventType.dribble, '$name savunmanın arkasına sarktı.'),
-        (CareerMatchEventType.pass, '$name topu $teammate ile buluşturdu.'),
-        (CareerMatchEventType.shot, '$name ceza sahasında fırsat aradı.'),
-      ],
-      _ => [
-        (CareerMatchEventType.pass, '$name ara pasıyla $teammate\'i kaçırdı.'),
-        (
-          CareerMatchEventType.dribble,
-          '$name orta sahada rakibinden sıyrıldı.',
-        ),
-        (CareerMatchEventType.pass, '$name hücumun yönünü değiştirdi.'),
-      ],
-    };
-  }
 }
 
 enum MatchDecisionChoice {

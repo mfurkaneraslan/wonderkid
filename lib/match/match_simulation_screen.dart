@@ -231,8 +231,62 @@ class _MatchSimulationScreenState extends State<MatchSimulationScreen> {
     AppSettings.instance.setMatchSpeed(speed);
   }
 
+  /// Sonuca atlanırken çözülmemiş karar anları otomatik oynanır: oyuncu
+  /// ceza sahasındaysa şut, değilse pas seçer (kaleci ortada kalır).
+  void _autoResolveRemaining() {
+    var simulation = _simulation;
+    for (final minute in simulation.decisionMinutes) {
+      if (_resolvedDecisions.contains(minute) ||
+          !simulation.isPlayerOnPitch(minute)) {
+        continue;
+      }
+      final spot = minute == _pendingDecision && _decisionSpot != null
+          ? _decisionSpot!
+          : MatchDecisionEngine.startSpot(
+              profile: widget.profile,
+              simulation: simulation,
+              minute: minute,
+            );
+      final choice = MatchDecisionEngine.isGoalkeeper(widget.profile)
+          ? MatchDecisionChoice.stayCentre
+          : spot.inBox || spot.oneOnOne
+          ? MatchDecisionChoice.shoot
+          : MatchDecisionChoice.pass;
+      final teammate = _pickName(
+        widget.userClubPlayers
+            .where((player) => player.shortName != widget.profile.name)
+            .toList(),
+        minute,
+        'Takım arkadaşın',
+      );
+      final result = MatchDecisionEngine.resolve(
+        profile: widget.profile,
+        simulation: simulation,
+        minute: minute,
+        choice: choice,
+        teammate: teammate,
+        spot: spot,
+      );
+      simulation = MatchDecisionEngine.apply(
+        simulation: simulation,
+        profile: widget.profile,
+        minute: minute,
+        result: result,
+        teammate: teammate,
+        opponentScorer: _pickName(
+          widget.opponentPlayers,
+          minute * 7,
+          '${simulation.fixture.opponent.name} forveti',
+        ),
+      );
+      _resolvedDecisions.add(minute);
+    }
+    _simulation = simulation;
+  }
+
   void _skipToEnd() {
     _decisionTimer?.cancel();
+    _autoResolveRemaining();
     setState(() {
       _pendingDecision = null;
       _decisionResult = null;
