@@ -75,8 +75,11 @@ jobs:
         # Build numarası her çalıştırmada artar (App Store aynı numarayı iki kez kabul etmez).
         run: flutter build ios --release --no-codesign --build-number=${{ github.run_number }}
 
-      - name: Archive (signed)
+      - name: Archive
         if: steps.secrets.outputs.ready == 'true'
+        # Arşiv imzasız alınır; App Store imzası export adımında (bulut
+        # dağıtım sertifikası + App Store profili) atılır. Böylece kayıtlı
+        # cihaz / development profili gerekmez.
         run: |
           xcodebuild archive \
             -workspace ios/Runner.xcworkspace \
@@ -84,12 +87,11 @@ jobs:
             -configuration Release \
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/Runner.xcarchive" \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$ASC_KEY_PATH" \
-            -authenticationKeyID "$ASC_KEY_ID" \
-            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
             DEVELOPMENT_TEAM="$TEAM_ID" \
-            CODE_SIGN_STYLE=Automatic
+            CODE_SIGN_STYLE=Automatic \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
 
       - name: Export and upload to App Store Connect
         if: steps.secrets.outputs.ready == 'true'
