@@ -173,7 +173,7 @@ class _DashboardHeader extends StatelessWidget {
             backgroundColor: WK.surface,
             side: const BorderSide(color: WK.border),
           ),
-          icon: const Icon(Icons.menu_rounded, color: WK.ink, size: 20),
+          icon: const Icon(Icons.home_rounded, color: WK.ink, size: 20),
         ),
         const SizedBox(width: 8),
         WkClubCrest(clubId: career.offer.club.id, size: 40),
