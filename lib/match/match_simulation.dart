@@ -934,13 +934,6 @@ class MatchDecisionEngine {
     return 0.03;
   }
 
-  static double _assistBase(DecisionSpot spot) {
-    if (spot.oneOnOne || spot.inBox) return 0.5;
-    if (spot.x >= 0.7) return 0.36;
-    if (spot.x >= 0.5) return 0.18;
-    return 0.08;
-  }
-
   static MatchDecisionResult resolve({
     required CareerProfile profile,
     required CareerMatchSimulation simulation,
@@ -1020,31 +1013,97 @@ class MatchDecisionEngine {
         );
         final mate = scene.teammates[target];
         if (random.nextDouble() < chance) {
-          final receiver = DecisionSpot(x: mate.x, y: mate.y, step: at.step);
           final receiverPressure = scene.pressureAt(mate.x, mate.y);
-          final converted =
-              random.nextDouble() <
-              _assistBase(receiver) * (1 - min(0.6, receiverPressure * 0.3));
-          if (!converted && mate.x < 0.8 && random.nextDouble() < 0.5) {
-            // Ver-kaç: top sana daha ileride geri döner.
-            final next = at.advance(random);
+          final marked = 1 - min(0.6, receiverPressure * 0.35);
+          final central = (mate.y - 0.5).abs() < 0.22;
+          // Top sana daha ileride geri döner (ver-kaç).
+          DecisionSpot giveAndGo() => DecisionSpot(
+            x: (max(at.x, mate.x) + 0.04 + random.nextDouble() * 0.07).clamp(
+              0.0,
+              0.9,
+            ),
+            y: (at.y + (mate.y - at.y) * 0.4 + (0.5 - at.y) * 0.25).clamp(
+              0.08,
+              0.92,
+            ),
+            step: at.step + 1,
+          );
+          MatchDecisionResult assist(String text) => MatchDecisionResult(
+            choice: choice,
+            success: true,
+            userAssist: true,
+            teamGoal: true,
+            description: text,
+          );
+          if (mate.x >= 0.8 && central) {
+            // Kale önündeki arkadaş bitirir.
+            final goalChance =
+                ((mate.x >= 0.9 ? 0.64 : 0.5) * marked - difficulty).clamp(
+                  0.12,
+                  0.8,
+                );
+            if (random.nextDouble() < goalChance) {
+              return assist(
+                '$name kale önüne mükemmel pası çıkardı, $teammate golü attı!',
+              );
+            }
             return MatchDecisionResult(
               choice: choice,
               success: true,
-              ratingDelta: 0.12,
-              nextSpot: next,
-              description: '$name ve $teammate ver-kaç yaptı, atak sürüyor!',
+              ratingDelta: 0.15,
+              description: random.nextBool()
+                  ? '$name pası $teammate için çıkardı, kaleci son anda kurtardı!'
+                  : '$name kale önüne pası verdi, $teammate az farkla auta vurdu.',
+            );
+          }
+          if (mate.x >= 0.62) {
+            final roll = random.nextDouble();
+            if (roll < 0.35) {
+              final goalChance = (0.22 * marked - difficulty).clamp(0.06, 0.4);
+              if (random.nextDouble() < goalChance) {
+                return assist(
+                  '$name pası verdi, $teammate ceza sahası dışından golü attı!',
+                );
+              }
+              return MatchDecisionResult(
+                choice: choice,
+                success: true,
+                ratingDelta: 0.08,
+                description:
+                    '$name pası verdi, $teammate vurdu ama kaleci tuttu.',
+              );
+            }
+            if (roll < 0.85) {
+              return MatchDecisionResult(
+                choice: choice,
+                success: true,
+                ratingDelta: 0.12,
+                nextSpot: giveAndGo(),
+                description: '$name ve $teammate ver-kaç yaptı, top sende!',
+              );
+            }
+            return MatchDecisionResult(
+              choice: choice,
+              success: true,
+              ratingDelta: 0.05,
+              description:
+                  '$teammate topu aldı ama savunma son anda uzaklaştırdı.',
+            );
+          }
+          if (random.nextDouble() < 0.7) {
+            return MatchDecisionResult(
+              choice: choice,
+              success: true,
+              ratingDelta: 0.1,
+              nextSpot: giveAndGo(),
+              description: '$name $teammate ile paslaştı, top yine sende!',
             );
           }
           return MatchDecisionResult(
             choice: choice,
             success: true,
-            userAssist: converted,
-            teamGoal: converted,
-            ratingDelta: converted ? 0 : 0.1,
-            description: converted
-                ? '$name harika bir pas çıkardı, $teammate golü attı!'
-                : '$name pasını verdi, $teammate topu aldı ama atak yavaşladı.',
+            ratingDelta: 0.05,
+            description: '$teammate topu aldı, takım oyunu sakin kurdu.',
           );
         }
         final crowded = scene.pressureAt(mate.x, mate.y) > 0.9;

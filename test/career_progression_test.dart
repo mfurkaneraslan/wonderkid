@@ -374,6 +374,75 @@ void main() {
       expect(crowdedHarder, greaterThan(70));
     });
 
+    test('a pass to a teammate in front of goal can become an assist', () {
+      final profile = _profile();
+      var assists = 0;
+      var chained = 0;
+      var finishes = 0;
+      for (var week = 1; week <= 12; week++) {
+        final simulation = CareerMatchSimulation(
+          fixture: CareerFixtureMatch(
+            week: week,
+            date: DateTime(2026, 8, 1),
+            opponent: _clubs[1],
+            isHome: true,
+            half: 1,
+          ),
+          homeClub: _clubs[0],
+          awayClub: _clubs[1],
+          homeGoals: 0,
+          awayGoals: 0,
+          events: const [],
+          squadStatus: PlayerSquadStatus.starting,
+          entryMinute: 1,
+          exitMinute: 90,
+          playerGoals: 0,
+          playerAssists: 0,
+          playerShots: 0,
+          playerShotsOnTarget: 0,
+          playerTurnovers: 0,
+          playerRating: 6.5,
+          decisionMinutes: const [30],
+        );
+        for (var minute = 1; minute <= 90; minute++) {
+          final spot = MatchDecisionEngine.startSpot(
+            profile: profile,
+            simulation: simulation,
+            minute: minute,
+          );
+          final scene = MatchDecisionEngine.sceneFor(
+            profile: profile,
+            simulation: simulation,
+            minute: minute,
+            spot: spot,
+          );
+          for (var i = 0; i < scene.teammates.length; i++) {
+            final mate = scene.teammates[i];
+            final result = MatchDecisionEngine.resolve(
+              profile: profile,
+              simulation: simulation,
+              minute: minute,
+              choice: MatchDecisionChoice.pass,
+              teammate: 'Arda',
+              spot: spot,
+              passTarget: i,
+            );
+            if (!result.success) continue;
+            expect(result.description, isNot(contains('yavaşladı')));
+            if (result.continues) chained++;
+            if (mate.x >= 0.8 && (mate.y - 0.5).abs() < 0.22) {
+              finishes++;
+              if (result.userAssist) assists++;
+              expect(result.continues, isFalse);
+            }
+          }
+        }
+      }
+      expect(finishes, greaterThan(20));
+      expect(assists / finishes, greaterThan(0.25));
+      expect(chained, greaterThan(50));
+    });
+
     test('a successful dribble advances the player and chains a decision', () {
       final profile = _profile();
       final fixture = CareerFixtureMatch(
