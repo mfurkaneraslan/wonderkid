@@ -35,12 +35,17 @@ class FcPlayerCard extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              ColorFiltered(
-                colorFilter: ColorFilter.mode(backdrop, BlendMode.lighten),
-                child: Image.asset(
-                  profile.avatarAssetPath,
-                  fit: BoxFit.contain,
-                  cacheWidth: 620,
+              // ClipRect şart: iOS'taki Impeller motoru, şeffaf pikselleri de
+              // boyayan bu filtreyi kart sınırında durdurmaz; klip olmadan
+              // zemin rengi bütün ekrana taşıyor ve üstteki öğeleri örtüyordu.
+              ClipRect(
+                child: ColorFiltered(
+                  colorFilter: ColorFilter.mode(backdrop, BlendMode.lighten),
+                  child: Image.asset(
+                    profile.avatarAssetPath,
+                    fit: BoxFit.contain,
+                    cacheWidth: 620,
+                  ),
                 ),
               ),
               Positioned(
