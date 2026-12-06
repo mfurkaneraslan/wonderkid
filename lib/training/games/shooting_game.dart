@@ -168,15 +168,15 @@ class _PenaltyShootingGameState extends State<_PenaltyShootingGame>
       builder: (context, constraints) {
         final w = constraints.maxWidth;
         final h = constraints.maxHeight;
-        final goalRect = Rect.fromLTWH(w * 0.1, 28, w * 0.8, h * 0.2);
+        final goalRect = Rect.fromLTWH(w * 0.1, 28, w * 0.8, w * 0.8 / 3);
         Offset inGoal(Offset rel) => Offset(
           goalRect.left + goalRect.width * rel.dx,
           goalRect.top + goalRect.height * rel.dy,
         );
         const ballSize = 46.0;
         final ballStart = Offset(w / 2, h - 82);
-        final keeperW = goalRect.width * 0.2;
-        final keeperH = goalRect.height * 0.86;
+        final keeperH = goalRect.height * 0.94;
+        final keeperW = keeperH * 200 / 260;
         final aim = inGoal(Offset(_aimX, _aimY));
         return GestureDetector(
           key: const Key('shootingSwipeArea'),
@@ -219,7 +219,7 @@ class _PenaltyShootingGameState extends State<_PenaltyShootingGame>
                     builder: (context, dive, _) => Transform.rotate(
                       angle: dive * 0.95,
                       alignment: Alignment.bottomCenter,
-                      child: CustomPaint(painter: _KeeperPainter(dive: dive)),
+                      child: SvgPicture.string(keeperSvg, fit: BoxFit.contain),
                     ),
                   ),
                 ),
@@ -415,199 +415,3 @@ class _CrosshairPainter extends CustomPainter {
 }
 
 /// Basit, önden görünüşlü kaleci.
-class _KeeperPainter extends CustomPainter {
-  const _KeeperPainter({this.dive = 0});
-
-  /// -1 sola, 1 sağa tam uzanış; 0 hazır duruş.
-  final double dive;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width;
-    final h = size.height;
-    final reach = dive.abs();
-    const jerseyA = Color(0xFFFFB13D);
-    const jerseyB = Color(0xFFFF6A2B);
-    const shorts = Color(0xFF14231B);
-    const skin = Color(0xFFE2B48C);
-    const hair = Color(0xFF2A1C14);
-    final outline = Paint()
-      ..color = Colors.black.withValues(alpha: 0.35)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = w * 0.025;
-
-    // Gölge
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: Offset(w * 0.5, h * 0.985),
-        width: w * 0.9,
-        height: h * 0.05,
-      ),
-      Paint()..color = Colors.black.withValues(alpha: 0.28),
-    );
-
-    // Bacaklar: dizler hafif bükük hazır duruş
-    final legPaint = Paint()
-      ..color = shorts
-      ..strokeWidth = w * 0.15
-      ..strokeCap = StrokeCap.round
-      ..style = PaintingStyle.stroke;
-    final sock = Paint()
-      ..color = const Color(0xFFFF8A3D)
-      ..strokeWidth = w * 0.13
-      ..strokeCap = StrokeCap.round;
-    for (final side in [-1.0, 1.0]) {
-      final hip = Offset(w * (0.5 + side * 0.11), h * 0.66);
-      final knee = Offset(w * (0.5 + side * 0.2), h * 0.78);
-      final ankle = Offset(w * (0.5 + side * 0.17), h * 0.93);
-      final leg = Path()
-        ..moveTo(hip.dx, hip.dy)
-        ..lineTo(knee.dx, knee.dy);
-      canvas.drawPath(leg, legPaint..color = skin);
-      canvas.drawLine(knee, ankle, sock);
-      // Krampon
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromCenter(
-            center: Offset(ankle.dx + side * w * 0.04, h * 0.955),
-            width: w * 0.2,
-            height: h * 0.04,
-          ),
-          Radius.circular(w * 0.04),
-        ),
-        Paint()..color = const Color(0xFF0B0F0D),
-      );
-    }
-
-    // Şort
-    canvas.drawRRect(
-      RRect.fromRectAndCorners(
-        Rect.fromLTWH(w * 0.27, h * 0.58, w * 0.46, h * 0.13),
-        bottomLeft: Radius.circular(w * 0.06),
-        bottomRight: Radius.circular(w * 0.06),
-      ),
-      Paint()..color = shorts,
-    );
-
-    // Kollar: hazırda yana açık, uzanışta başın üstüne
-    final armPaint = Paint()
-      ..shader = const LinearGradient(colors: [jerseyA, jerseyB])
-          .createShader(Rect.fromLTWH(0, 0, w, h))
-      ..strokeWidth = w * 0.13
-      ..strokeCap = StrokeCap.round
-      ..style = PaintingStyle.stroke;
-    for (final side in [-1.0, 1.0]) {
-      final shoulder = Offset(w * (0.5 + side * 0.22), h * 0.33);
-      final lift = side == dive.sign ? reach : reach * 0.6;
-      final elbow = Offset(
-        w * (0.5 + side * (0.4 - lift * 0.12)),
-        h * (0.36 - lift * 0.2),
-      );
-      final hand = Offset(
-        w * (0.5 + side * (0.46 - lift * 0.14)),
-        h * (0.22 - lift * 0.18),
-      );
-      final arm = Path()
-        ..moveTo(shoulder.dx, shoulder.dy)
-        ..quadraticBezierTo(elbow.dx, elbow.dy, hand.dx, hand.dy);
-      canvas.drawPath(arm, armPaint);
-      // Eldiven
-      final glove = RRect.fromRectAndRadius(
-        Rect.fromCenter(center: hand, width: w * 0.2, height: w * 0.22),
-        Radius.circular(w * 0.07),
-      );
-      canvas.drawRRect(glove, Paint()..color = Colors.white);
-      canvas.drawRRect(glove, outline);
-      canvas.drawLine(
-        Offset(hand.dx - w * 0.09, hand.dy + w * 0.07),
-        Offset(hand.dx + w * 0.09, hand.dy + w * 0.07),
-        Paint()
-          ..color = WK.accent
-          ..strokeWidth = w * 0.04,
-      );
-    }
-
-    // Gövde
-    final torso = RRect.fromRectAndCorners(
-      Rect.fromLTWH(w * 0.24, h * 0.27, w * 0.52, h * 0.34),
-      topLeft: Radius.circular(w * 0.16),
-      topRight: Radius.circular(w * 0.16),
-      bottomLeft: Radius.circular(w * 0.06),
-      bottomRight: Radius.circular(w * 0.06),
-    );
-    canvas.drawRRect(
-      torso,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [jerseyA, jerseyB],
-        ).createShader(torso.outerRect),
-    );
-    // Omuz şeridi ve yaka
-    canvas.drawLine(
-      Offset(w * 0.3, h * 0.31),
-      Offset(w * 0.7, h * 0.31),
-      Paint()
-        ..color = shorts.withValues(alpha: 0.75)
-        ..strokeWidth = h * 0.018,
-    );
-    canvas.drawArc(
-      Rect.fromCenter(
-        center: Offset(w * 0.5, h * 0.27),
-        width: w * 0.22,
-        height: h * 0.06,
-      ),
-      0,
-      pi,
-      false,
-      Paint()
-        ..color = shorts
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = w * 0.035,
-    );
-    // Sırt numarası
-    final number = TextPainter(
-      text: TextSpan(
-        text: '1',
-        style: TextStyle(
-          color: shorts,
-          fontSize: h * 0.14,
-          fontWeight: FontWeight.w900,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    number.paint(
-      canvas,
-      Offset(w * 0.5 - number.width / 2, h * 0.42 - number.height / 2),
-    );
-
-    // Boyun ve kafa
-    canvas.drawRect(
-      Rect.fromCenter(
-        center: Offset(w * 0.5, h * 0.25),
-        width: w * 0.12,
-        height: h * 0.05,
-      ),
-      Paint()..color = skin,
-    );
-    final head = Offset(w * 0.5, h * 0.165);
-    final r = w * 0.135;
-    canvas.drawCircle(head, r, Paint()..color = skin);
-    canvas.drawArc(
-      Rect.fromCircle(center: head.translate(0, -r * 0.12), radius: r * 1.02),
-      pi * 1.02,
-      pi * 0.96,
-      true,
-      Paint()..color = hair,
-    );
-    final eye = Paint()..color = const Color(0xFF1B1B1B);
-    canvas.drawCircle(head.translate(-r * 0.38, r * 0.2), r * 0.11, eye);
-    canvas.drawCircle(head.translate(r * 0.38, r * 0.2), r * 0.11, eye);
-  }
-
-  @override
-  bool shouldRepaint(covariant _KeeperPainter oldDelegate) =>
-      oldDelegate.dive != dive;
-}

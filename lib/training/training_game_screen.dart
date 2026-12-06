@@ -2,9 +2,11 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import '../career/career_profile.dart';
 import '../widgets/wk_style.dart';
+import 'games/keeper_art.dart';
 
 part 'games/training_painters.dart';
 part 'games/training_widgets.dart';
