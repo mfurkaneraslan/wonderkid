@@ -199,22 +199,37 @@ class _HomeScreenState extends State<HomeScreen> {
                       builder: (context) => Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Row(
+                          // Logo üstte ortada büyük; ayarlar sağ üstte.
+                          Stack(
+                            alignment: Alignment.topCenter,
                             children: [
-                              const _BrandMark(size: 34),
-                              const SizedBox(width: 10),
-                              Text(
-                                'WONDERKID',
-                                style: WK.display(24, letterSpacing: 2.5),
+                              Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    _BrandMark(
+                                      size: (constraints.maxHeight * 0.12)
+                                          .clamp(70.0, 110.0),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      'WONDERKID',
+                                      style: WK.display(22, letterSpacing: 4),
+                                    ),
+                                  ],
+                                ),
                               ),
-                              const Spacer(),
-                              IconButton(
-                                key: const Key('homeSettingsButton'),
-                                tooltip: 'Ayarlar',
-                                onPressed: _openSettings,
-                                icon: const Icon(
-                                  Icons.settings_rounded,
-                                  color: WK.muted,
+                              Align(
+                                alignment: Alignment.topRight,
+                                child: IconButton(
+                                  key: const Key('homeSettingsButton'),
+                                  tooltip: 'Ayarlar',
+                                  onPressed: _openSettings,
+                                  icon: const Icon(
+                                    Icons.settings_rounded,
+                                    color: WK.muted,
+                                  ),
                                 ),
                               ),
                             ],
@@ -566,34 +581,17 @@ class _FloodlightPainter extends CustomPainter {
 class _BrandMark extends StatelessWidget {
   const _BrandMark({this.size = 82});
 
+  /// Logonun yüksekliği.
   final double size;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size * 1.12,
-      decoration: BoxDecoration(
-        color: WK.accent,
-        borderRadius: BorderRadius.only(
-          topLeft: Radius.circular(size * 0.24),
-          topRight: Radius.circular(size * 0.24),
-          bottomLeft: Radius.circular(size * 0.42),
-          bottomRight: Radius.circular(size * 0.42),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: WK.accent.withValues(alpha: 0.3),
-            blurRadius: size * 0.4,
-          ),
-        ],
-      ),
-      child: Center(
-        child: Text(
-          'W',
-          style: WK.display(size * 0.62, color: WK.onAccent, height: 1),
-        ),
-      ),
+    return Image.asset(
+      'assets/brand/logo.png',
+      height: size,
+      fit: BoxFit.contain,
+      filterQuality: FilterQuality.medium,
+      semanticLabel: 'Wonderkid',
     );
   }
 }
