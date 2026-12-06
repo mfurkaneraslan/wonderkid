@@ -307,7 +307,7 @@ class _ShotFieldPainter extends CustomPainter {
       ..color = Colors.white.withValues(alpha: 0.5)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2;
-    final goalLine = 28 + h * 0.27;
+    final goalLine = 28 + h * 0.2;
     canvas.drawLine(Offset(0, goalLine), Offset(w, goalLine), line);
     canvas.drawRect(
       Rect.fromLTWH(w * 0.06, goalLine, w * 0.88, h * 0.42),

@@ -168,7 +168,7 @@ class _PenaltyShootingGameState extends State<_PenaltyShootingGame>
       builder: (context, constraints) {
         final w = constraints.maxWidth;
         final h = constraints.maxHeight;
-        final goalRect = Rect.fromLTWH(w * 0.1, 28, w * 0.8, h * 0.27);
+        final goalRect = Rect.fromLTWH(w * 0.1, 28, w * 0.8, h * 0.2);
         Offset inGoal(Offset rel) => Offset(
           goalRect.left + goalRect.width * rel.dx,
           goalRect.top + goalRect.height * rel.dy,
