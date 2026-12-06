@@ -1247,6 +1247,7 @@ class _TrainingGameScreenState extends State<TrainingGameScreen>
   Widget _shootingGame() => _PenaltyShootingGame(
     key: ValueKey('shot_$_shotRound'),
     tier: _statDifficultyTier,
+    goals: _score,
     paused: _gamePaused,
     onResult: _onShotResult,
   );
