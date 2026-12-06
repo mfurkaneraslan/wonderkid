@@ -106,12 +106,7 @@ class _PassingPatternPainter extends CustomPainter {
         final textPainter = TextPainter(
           text: TextSpan(
             text: '${selectedOrder + 1}',
-            style: const TextStyle(
-              color: Color(0xFF092115),
-              fontFamily: WK.displayFont,
-              fontSize: 18,
-              fontWeight: FontWeight.w800,
-            ),
+            style: WK.display(18, color: const Color(0xFF092115)),
           ),
           textDirection: TextDirection.ltr,
         )..layout();

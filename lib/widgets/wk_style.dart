@@ -17,9 +17,14 @@ abstract final class WK {
   static const gold = Color(0xFFF5D97A);
   static const goldInk = Color(0xFF2A1E05);
 
-  static const displayFont = 'BarlowCondensed';
+  static const displayFont = 'RussoOne';
 
-  /// Rakamlar ve başlıklar için dar, sportif yazı tipi.
+  /// Russo One, eski dar fonttan (Barlow Condensed) daha geniş; aynı
+  /// boyut değerleri yerleşimi bozmasın diye punto bu oranla küçültülür.
+  static const displayScale = 0.78;
+
+  /// Rakamlar ve başlıklar için kalın, oyunsu yazı tipi (Russo One).
+  /// Font tek ağırlıklı olduğundan [weight] yok sayılır.
   static TextStyle display(
     double size, {
     Color color = ink,
@@ -28,11 +33,11 @@ abstract final class WK {
     double? letterSpacing,
   }) => TextStyle(
     fontFamily: displayFont,
-    fontSize: size,
-    fontWeight: weight,
+    fontSize: size * displayScale,
+    fontWeight: FontWeight.w400,
     color: color,
-    height: height,
-    letterSpacing: letterSpacing,
+    height: height == null ? null : height / displayScale,
+    letterSpacing: letterSpacing == null ? null : letterSpacing * 0.6,
   );
 
   static TextStyle body(

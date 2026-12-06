@@ -164,8 +164,7 @@ class _ClubOffersScreenState extends State<ClubOffersScreen> {
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     fontFamily: WK.displayFont,
-                    fontSize: 19,
-                    fontWeight: FontWeight.w800,
+                    fontSize: 19 * WK.displayScale,
                   ),
                 ),
               ),
