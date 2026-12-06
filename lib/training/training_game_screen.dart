@@ -8,6 +8,7 @@ import '../widgets/wk_style.dart';
 
 part 'games/training_painters.dart';
 part 'games/training_widgets.dart';
+part 'games/shooting_game.dart';
 
 enum TrainingAttribute {
   pace,
@@ -70,14 +71,12 @@ class _TrainingGameScreenState extends State<TrainingGameScreen>
   static const _accent = Color(0xFFC8FF4D);
   static const _duration = 20;
   final Random _random = Random();
-  late final AnimationController _shotController;
   Timer? _timer;
   Timer? _countdownTimer;
   Timer? _lifeLossTimer;
   Timer? _paceTickTimer;
-  Timer? _shootingTargetTimer;
-  Timer? _shotMoveTimer;
-  static const _shootingGoal = 8;
+  static const _shootingGoal = 6;
+  int _shotRound = 0;
   Timer? _dribbleTimer;
   Timer? _passingPreviewTimer;
   Timer? _physicalTimer;
@@ -97,18 +96,6 @@ class _TrainingGameScreenState extends State<TrainingGameScreen>
   bool _allowPop = false;
   bool? _lastSuccess;
   final List<_PaceTarget> _paceTargets = [];
-  double _shotFieldWidth = 0;
-  double _shotFieldHeight = 0;
-  bool _shotAnimating = false;
-  bool? _shotHitTarget;
-  bool _shotStartedFromBall = false;
-  bool _shotTargetVisible = false;
-  Offset _shotTarget = const Offset(0.5, 0.5);
-  double _shotPhase = 0;
-  bool _shotBullseye = false;
-  Offset? _shotDragEnd;
-  Offset _shotDestination = Offset.zero;
-  String? _shotFeedback;
   double _dribblePlayerX = 0.5;
   double _dribbleTrackWidth = 0;
   double _dribbleTrackHeight = 0;
@@ -150,13 +137,6 @@ class _TrainingGameScreenState extends State<TrainingGameScreen>
   @override
   void initState() {
     super.initState();
-    _shotController =
-        AnimationController(
-          vsync: this,
-          duration: const Duration(milliseconds: 720),
-        )..addStatusListener((status) {
-          if (status == AnimationStatus.completed) _completeShot();
-        });
     _nextChallenge(initial: true);
   }
 
@@ -185,7 +165,6 @@ class _TrainingGameScreenState extends State<TrainingGameScreen>
   void _launchTraining() {
     _startTimer();
     _startPaceChallenge();
-    _startShootingTarget(initial: true);
     _startDribblePhysics();
     _startPassingPattern(initial: true);
     _startPhysicalBalance(initial: true);
@@ -194,7 +173,10 @@ class _TrainingGameScreenState extends State<TrainingGameScreen>
 
   void _startTimer() {
     _timer?.cancel();
-    if (widget.attribute == TrainingAttribute.passing) return;
+    if (widget.attribute == TrainingAttribute.passing ||
+        widget.attribute == TrainingAttribute.shooting) {
+      return;
+    }
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted || _finished || _gamePaused) return;
       if (_secondsLeft <= 1) {
@@ -541,172 +523,17 @@ class _TrainingGameScreenState extends State<TrainingGameScreen>
     if (!success) _loseLife();
   }
 
-  void _startShootingTarget({bool initial = false}) {
-    if (widget.attribute != TrainingAttribute.shooting || _finished) return;
-    _shootingTargetTimer?.cancel();
-
-    void showTarget() {
-      _shotTarget = Offset(
-        0.3 + (_random.nextDouble() * 0.4),
-        0.5 + (_random.nextDouble() * 0.3),
-      );
-      _shotPhase = _random.nextDouble() * pi * 2;
-      _shotTargetVisible = true;
-      _shotHitTarget = null;
-      _shotDragEnd = null;
-    }
-
-    if (initial) {
-      showTarget();
-    } else {
-      setState(showTarget);
-    }
-
-    // Hedef yavaşça sağa sola kayar; şut değeri arttıkça hızlanır.
-    _shotMoveTimer?.cancel();
-    _shotMoveTimer = Timer.periodic(const Duration(milliseconds: 33), (_) {
-      if (!mounted || _finished || _gamePaused || !_shotTargetVisible) return;
-      if (_shotAnimating) return;
-      setState(() => _shotPhase += 0.033 * _shotDriftSpeed);
-    });
-
-    final targetMilliseconds = (4500 - (_statDifficultyTier * 400)).clamp(
-      3000,
-      5500,
-    );
-    _shootingTargetTimer = Timer(
-      Duration(milliseconds: targetMilliseconds),
-      () {
-        if (!mounted ||
-            _finished ||
-            _exitPromptOpen ||
-            !_shotTargetVisible ||
-            _shotAnimating) {
-          return;
-        }
-        setState(() {
-          _shotTargetVisible = false;
-          _shotFeedback = 'SÜRE DOLDU';
-        });
-        _loseLife(onResume: _startShootingTarget);
-      },
-    );
-  }
-
-  double get _shotDriftSpeed =>
-      (0.9 + _statDifficultyTier * 0.3).clamp(0.4, 2.0).toDouble();
-
-  /// Hedef halkasının yarıçapı: büyük ve affedici, yüksek değerde küçülür.
-  double get _shotTargetRadius =>
-      ((_shotFieldWidth * 0.19) - (_statDifficultyTier * 4))
-          .clamp(46.0, 84.0)
-          .toDouble();
-
-  Offset get _shotBallCenter =>
-      Offset(_shotFieldWidth / 2, _shotFieldHeight - 59);
-
-  Offset get _shotTargetCenter {
-    final radius = _shotTargetRadius;
-    final sway = sin(_shotPhase) * 0.22;
-    final x = (_shotTarget.dx + sway).clamp(0.0, 1.0);
-    return Offset(
-      radius + 8 + (_shotFieldWidth - 2 * radius - 16) * x,
-      28 + (_shotFieldHeight * 0.36 * _shotTarget.dy),
-    );
-  }
-
-  void _beginShot(DragStartDetails details) {
-    if (_finished || _gamePaused || _shotAnimating || !_shotTargetVisible) {
-      return;
-    }
-    _shotStartedFromBall =
-        (details.localPosition - _shotBallCenter).distance <= 56;
-    _shotDragEnd = details.localPosition;
-  }
-
-  void _updateShot(DragUpdateDetails details) {
-    if (!_shotStartedFromBall || _finished || _gamePaused || _shotAnimating) {
-      return;
-    }
-    setState(() => _shotDragEnd = details.localPosition);
-  }
-
-  void _releaseShot(DragEndDetails details) {
-    if (_finished ||
-        _gamePaused ||
-        _shotAnimating ||
-        !_shotTargetVisible ||
-        !_shotStartedFromBall ||
-        _shotDragEnd == null ||
-        _shotFieldHeight <= 0) {
-      _shotStartedFromBall = false;
-      return;
-    }
-
-    final minimumSwipeSpeed = 300 + (_statDifficultyTier * 40);
-    final swipeSpeed = details.velocity.pixelsPerSecond.distance;
-    if (swipeSpeed < minimumSwipeSpeed) {
-      setState(() {
-        _shotStartedFromBall = false;
-        _shotDragEnd = null;
-        _shotFeedback = 'DAHA HIZLI SWIPE YAP';
-      });
-      return;
-    }
-
-    _shootingTargetTimer?.cancel();
-    // Sadece yön önemli: top, kaydırma doğrultusunda hedefin hizasına uçar.
-    final ball = _shotBallCenter;
-    final target = _shotTargetCenter;
-    final direction = _shotDragEnd! - ball;
-    Offset destination;
-    var distance = double.infinity;
-    if (direction.dy < -8) {
-      final t = (target.dy - ball.dy) / direction.dy;
-      destination = ball + direction * t;
-      distance = (destination - target).distance;
-    } else {
-      destination = Offset(ball.dx + direction.dx * 3, ball.dy - 40);
-    }
-    destination = Offset(
-      destination.dx.clamp(-20.0, _shotFieldWidth + 20),
-      destination.dy,
-    );
-    final radius = _shotTargetRadius;
-    final hitTarget = distance <= radius;
-    final bullseye = distance <= radius * 0.34;
-    setState(() {
-      _shotDestination = destination;
-      _shotHitTarget = hitTarget;
-      _shotBullseye = bullseye;
-      _shotTargetVisible = false;
-      _shotAnimating = true;
-      _shotStartedFromBall = false;
-      _shotFeedback = !hitTarget
-          ? 'KAÇTI'
-          : bullseye
-          ? 'TAM ORTA!'
-          : 'İSABET!';
-    });
-    _shotController.forward(from: 0);
-  }
-
-  void _completeShot() {
-    if (!mounted || _finished || _gamePaused || !_shotAnimating) return;
-    final success = _shotHitTarget == true;
-    setState(() => _shotAnimating = false);
-    if (success) {
+  void _onShotResult(bool goal) {
+    if (_finished || !mounted) return;
+    if (goal) {
       setState(() {
         _lastSuccess = true;
         _score++;
+        _shotRound++;
       });
-      if (_score >= _shootingGoal) {
-        _finish();
-      } else {
-        _startShootingTarget();
-      }
+      if (_score >= _shootingGoal) _finish();
     } else {
-      _loseLife(onResume: _startShootingTarget);
+      _loseLife(onResume: () => setState(() => _shotRound++));
     }
   }
 
@@ -999,9 +826,7 @@ class _TrainingGameScreenState extends State<TrainingGameScreen>
       return;
     }
 
-    final shotWasAnimating = _shotAnimating && _shotController.isAnimating;
     setState(() => _exitPromptOpen = true);
-    if (shotWasAnimating) _shotController.stop();
     final shouldLeave = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
@@ -1064,12 +889,6 @@ class _TrainingGameScreenState extends State<TrainingGameScreen>
     setState(() => _exitPromptOpen = false);
     _lastDribbleTick = DateTime.now();
     _lastDefendingTick = DateTime.now();
-    if (shotWasAnimating) {
-      _shotController.forward();
-    } else if (widget.attribute == TrainingAttribute.shooting &&
-        _shotTargetVisible) {
-      _startShootingTarget();
-    }
   }
 
   void _exitTraining(TrainingResult? result) {
@@ -1086,15 +905,12 @@ class _TrainingGameScreenState extends State<TrainingGameScreen>
     _countdownTimer?.cancel();
     _lifeLossTimer?.cancel();
     _paceTickTimer?.cancel();
-    _shootingTargetTimer?.cancel();
-    _shotMoveTimer?.cancel();
     _dribbleTimer?.cancel();
     _passingPreviewTimer?.cancel();
     _physicalTimer?.cancel();
     _defendingTimer?.cancel();
     _physicalLeftHeld = false;
     _physicalRightHeld = false;
-    _shotController.stop();
     setState(() => _finished = true);
   }
 
@@ -1129,13 +945,10 @@ class _TrainingGameScreenState extends State<TrainingGameScreen>
     _countdownTimer?.cancel();
     _lifeLossTimer?.cancel();
     _paceTickTimer?.cancel();
-    _shootingTargetTimer?.cancel();
-    _shotMoveTimer?.cancel();
     _dribbleTimer?.cancel();
     _passingPreviewTimer?.cancel();
     _physicalTimer?.cancel();
     _defendingTimer?.cancel();
-    _shotController.dispose();
     super.dispose();
   }
 
@@ -1211,6 +1024,12 @@ class _TrainingGameScreenState extends State<TrainingGameScreen>
                     ? Icons.visibility_rounded
                     : Icons.gesture_rounded,
                 text: _passingShowingPattern ? 'DESENİ İZLE' : 'SIRA SENDE',
+              )
+            else if (widget.attribute == TrainingAttribute.shooting)
+              const _CounterPill(
+                key: Key('shootingStatus'),
+                icon: Icons.sports_soccer_rounded,
+                text: 'PENALTI',
               )
             else
               _CounterPill(
@@ -1425,123 +1244,12 @@ class _TrainingGameScreenState extends State<TrainingGameScreen>
     );
   }
 
-  Widget _shootingGame() {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        _shotFieldWidth = constraints.maxWidth;
-        _shotFieldHeight = constraints.maxHeight;
-        return GestureDetector(
-          key: const Key('shootingSwipeArea'),
-          behavior: HitTestBehavior.opaque,
-          onPanStart: _beginShot,
-          onPanUpdate: _updateShot,
-          onPanEnd: _releaseShot,
-          child: _Arena(
-            stripes: 10,
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: CustomPaint(painter: const _ShotFieldPainter()),
-                ),
-                Positioned(
-                  key: const Key('shootingGoal'),
-                  top: 28,
-                  left: constraints.maxWidth * 0.17,
-                  width: constraints.maxWidth * 0.66,
-                  height: constraints.maxHeight * 0.27,
-                  child: CustomPaint(painter: const _GoalPainter()),
-                ),
-                if (_shotTargetVisible)
-                  Positioned(
-                    left: _shotTargetCenter.dx - _shotTargetRadius,
-                    top: _shotTargetCenter.dy - _shotTargetRadius,
-                    width: _shotTargetRadius * 2,
-                    height: _shotTargetRadius * 2,
-                    child: TweenAnimationBuilder<double>(
-                      key: const Key('shootingTarget'),
-                      tween: Tween(begin: 0.4, end: 1),
-                      duration: const Duration(milliseconds: 260),
-                      curve: Curves.easeOutBack,
-                      builder: (context, scale, child) =>
-                          Transform.scale(scale: scale, child: child),
-                      child: const CustomPaint(painter: _DartTargetPainter()),
-                    ),
-                  ),
-                if (_shotTargetVisible &&
-                    _shotStartedFromBall &&
-                    _shotDragEnd != null)
-                  Positioned.fill(
-                    child: IgnorePointer(
-                      child: CustomPaint(
-                        painter: _AimLinePainter(
-                          from: _shotBallCenter,
-                          to: _shotDragEnd!,
-                        ),
-                      ),
-                    ),
-                  ),
-                if (_shotFeedback != null)
-                  Positioned(
-                    top: constraints.maxHeight * 0.38,
-                    left: 0,
-                    right: 0,
-                    child: Text(
-                      _shotFeedback!,
-                      key: const Key('shotFeedback'),
-                      textAlign: TextAlign.center,
-                      style: WK
-                          .display(
-                            26,
-                            color: _shotHitTarget == true
-                                ? (_shotBullseye ? WK.gold : _accent)
-                                : WK.danger,
-                            letterSpacing: 1,
-                          )
-                          .copyWith(
-                            shadows: const [
-                              Shadow(color: Colors.black54, blurRadius: 8),
-                            ],
-                          ),
-                    ),
-                  ),
-                AnimatedBuilder(
-                  animation: _shotController,
-                  builder: (context, child) {
-                    final position = _shotBallPosition(
-                      Size(constraints.maxWidth, constraints.maxHeight),
-                    );
-                    return Positioned(
-                      key: const Key('shootingBall'),
-                      left: position.dx,
-                      top: position.dy,
-                      child: child!,
-                    );
-                  },
-                  child: const _FootballBall(size: 46),
-                ),
-                const Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 10,
-                  child: _ArenaHint('TOPTAN HEDEFE KAYDIR'),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  Offset _shotBallPosition(Size size) {
-    const ballSize = 46.0;
-    final start = Offset((size.width - ballSize) / 2, size.height - 82);
-    if (!_shotAnimating) return start;
-    final t = Curves.easeOut.transform(_shotController.value);
-    final end = _shotDestination - const Offset(ballSize / 2, ballSize / 2);
-    final position = Offset.lerp(start, end, t)!;
-    return position.translate(0, -sin(pi * t) * 28);
-  }
+  Widget _shootingGame() => _PenaltyShootingGame(
+    key: ValueKey('shot_$_shotRound'),
+    tier: _statDifficultyTier,
+    paused: _gamePaused,
+    onResult: _onShotResult,
+  );
 
   Widget _passingGame() {
     return Center(
@@ -1860,7 +1568,7 @@ _TrainingInfo _trainingInfo(TrainingAttribute attribute) => switch (attribute) {
   ),
   TrainingAttribute.shooting => const _TrainingInfo(
     title: 'Şut',
-    instruction: 'Topu hedefe doğru kaydır. Halkaya 8 kez isabet ettir.',
+    instruction: 'Nişangahı köşeye denk getirip dokun, sonra gücü yeşilde durdur. 6 gol at.',
     icon: Icons.sports_soccer_rounded,
   ),
   TrainingAttribute.passing => const _TrainingInfo(

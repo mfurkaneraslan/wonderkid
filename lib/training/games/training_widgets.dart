@@ -16,12 +16,13 @@ class _TrainingStartView extends StatelessWidget {
   final VoidCallback onStart;
 
   List<(IconData, String)> get _rules => [
-    attribute == TrainingAttribute.passing
+    attribute == TrainingAttribute.passing ||
+            attribute == TrainingAttribute.shooting
         ? (Icons.all_inclusive_rounded, 'Süre yok')
         : (Icons.timer_outlined, '20 saniye'),
     (Icons.favorite_rounded, '3 can'),
     switch (attribute) {
-      TrainingAttribute.shooting => (Icons.flag_rounded, '8 isabet'),
+      TrainingAttribute.shooting => (Icons.flag_rounded, '6 gol'),
       TrainingAttribute.passing => (Icons.flag_rounded, '4 desen'),
       TrainingAttribute.physical => (Icons.flag_rounded, 'Dengede kal'),
       _ => (Icons.stars_rounded, 'Puan topla'),
@@ -498,7 +499,8 @@ class _ResultView extends StatelessWidget {
         Text(
           success
               ? 'Başarılı antrenman!'
-              : result.attribute == TrainingAttribute.passing
+              : result.attribute == TrainingAttribute.passing ||
+                    result.attribute == TrainingAttribute.shooting
               ? '3 hakkın da bitti.'
               : 'Süre dolmadan 3 hakkın da bitti.',
           style: WK.body(14, color: tone, weight: FontWeight.w800),

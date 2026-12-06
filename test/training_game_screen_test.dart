@@ -27,13 +27,35 @@ Future<void> _drawPassingPattern(
   await tester.pump();
 }
 
-Future<void> _shootAtTarget(WidgetTester tester) async {
-  final ballCenter = tester.getCenter(find.byKey(const Key('shootingBall')));
-  final targetCenter = tester.getCenter(
-    find.byKey(const Key('shootingTarget')),
-  );
-  await tester.flingFrom(ballCenter, targetCenter - ballCenter, 1800);
+/// Nişangah kalecinin uzağında ve kale içindeyken kilitler, sonra gücü
+/// yeşil bölgede durdurur.
+Future<void> _aimAndShoot(WidgetTester tester) async {
+  final goal = tester.getRect(find.byKey(const Key('shootingGoal')));
+  for (var step = 0; step < 600; step++) {
+    final aim = tester.getCenter(find.byKey(const Key('shootingAim')));
+    final rel = (aim.dx - goal.left) / goal.width;
+    if (rel > 0.08 && rel < 0.92 && (rel - 0.5).abs() > 0.26) break;
+    await tester.pump(const Duration(milliseconds: 16));
+  }
+  await tester.tap(find.byKey(const Key('shootingSwipeArea')));
   await tester.pump();
+  for (var step = 0; step < 600; step++) {
+    final sweet = tester.getRect(
+      find.byKey(const Key('shootingPowerSweetSpot')),
+    );
+    final marker = tester.getCenter(
+      find.byKey(const Key('shootingPowerMarker')),
+    );
+    if (marker.dx > sweet.left + 4 && marker.dx < sweet.right - 4) break;
+    await tester.pump(const Duration(milliseconds: 16));
+  }
+  await tester.tap(find.byKey(const Key('shootingSwipeArea')));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 700));
+}
+
+Future<void> _scoreGoal(WidgetTester tester) async {
+  await _aimAndShoot(tester);
   await tester.pump(const Duration(milliseconds: 800));
   await tester.pump();
 }
@@ -118,7 +140,10 @@ void main() {
       expect(find.byKey(const Key('trainingTimer')), findsNothing);
       expect(find.byKey(const Key('trainingLives')), findsNothing);
       await _startTraining(tester);
-      if (attribute == TrainingAttribute.passing) {
+      if (attribute == TrainingAttribute.shooting) {
+        expect(find.byKey(const Key('shootingStatus')), findsOneWidget);
+        expect(find.byKey(const Key('trainingTimer')), findsNothing);
+      } else if (attribute == TrainingAttribute.passing) {
         expect(find.byKey(const Key('passingStatus')), findsOneWidget);
         expect(find.byKey(const Key('trainingTimer')), findsNothing);
         expect(find.text('20 sn'), findsNothing);
@@ -133,9 +158,7 @@ void main() {
     }
   });
 
-  testWidgets('shooting finishes successfully after eight hits', (
-    tester,
-  ) async {
+  testWidgets('shooting finishes successfully after six goals', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(
         home: TrainingGameScreen(attribute: TrainingAttribute.shooting),
@@ -143,8 +166,8 @@ void main() {
     );
     await _startTraining(tester);
 
-    for (var shot = 0; shot < 8; shot++) {
-      await _shootAtTarget(tester);
+    for (var shot = 0; shot < 6; shot++) {
+      await _scoreGoal(tester);
     }
 
     expect(find.byKey(const Key('trainingResult')), findsOneWidget);
@@ -152,7 +175,7 @@ void main() {
     expect(find.byKey(const Key('retryTrainingButton')), findsNothing);
     expect(find.byKey(const Key('finishTrainingButton')), findsOneWidget);
     expect(find.text('Başarılı antrenman!'), findsOneWidget);
-    expect(find.textContaining('8 doğru hamle'), findsOneWidget);
+    expect(find.textContaining('6 doğru hamle'), findsOneWidget);
   });
 
   testWidgets('successful training shows the tiered stat reward', (
@@ -268,9 +291,7 @@ void main() {
     expect(find.byIcon(Icons.favorite_rounded), findsNWidgets(2));
   });
 
-  testWidgets('shooting scores when the swipe reaches the target', (
-    tester,
-  ) async {
+  testWidgets('shooting scores with good aim and power', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(
         home: TrainingGameScreen(attribute: TrainingAttribute.shooting),
@@ -280,62 +301,22 @@ void main() {
 
     expect(find.byKey(const Key('shootingGoal')), findsOneWidget);
     expect(find.byKey(const Key('shootingBall')), findsOneWidget);
-    expect(find.byKey(const Key('shootingTarget')), findsOneWidget);
-    await _shootAtTarget(tester);
+    expect(find.byKey(const Key('shootingAim')), findsOneWidget);
+    expect(find.byKey(const Key('trainingTimer')), findsNothing);
+    await _aimAndShoot(tester);
 
     final feedback = find.byKey(const Key('shotFeedback'));
     expect(feedback, findsOneWidget);
-    expect(tester.widget<Text>(feedback).data, 'TAM ORTA!');
-    expect(find.text('1/8'), findsOneWidget);
-  });
-
-  testWidgets('shooting ignores a slow drag and keeps the target active', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: TrainingGameScreen(attribute: TrainingAttribute.shooting),
-      ),
-    );
-    await _startTraining(tester);
-
-    final ballCenter = tester.getCenter(find.byKey(const Key('shootingBall')));
-    final targetCenter = tester.getCenter(
-      find.byKey(const Key('shootingTarget')),
-    );
-    await tester.timedDragFrom(
-      ballCenter,
-      targetCenter - ballCenter,
-      const Duration(seconds: 1),
-    );
-    await tester.pump();
-
-    expect(find.text('DAHA HIZLI SWIPE YAP'), findsOneWidget);
-    expect(find.text('0/8'), findsOneWidget);
-    expect(find.byIcon(Icons.favorite_rounded), findsNWidgets(3));
-    expect(find.byKey(const Key('shootingTarget')), findsOneWidget);
-  });
-
-  testWidgets('shooting loses a life when the swipe misses the target', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: TrainingGameScreen(attribute: TrainingAttribute.shooting),
-      ),
-    );
-    await _startTraining(tester);
-
-    final ballCenter = tester.getCenter(find.byKey(const Key('shootingBall')));
-    // Yatay kaydırma kaleye doğru gitmez: hedefe ulaşamaz.
-    await tester.flingFrom(ballCenter, const Offset(-160, 0), 1800);
-    await tester.pump();
+    expect(tester.widget<Text>(feedback).data, contains('GOL'));
     await tester.pump(const Duration(milliseconds: 800));
-    expect(find.text('KAÇTI'), findsOneWidget);
-    expect(find.byIcon(Icons.favorite_rounded), findsNWidgets(2));
+    await tester.pump();
+    expect(find.text('1/6'), findsOneWidget);
+    expect(find.byKey(const Key('shootingAim')), findsOneWidget);
   });
 
-  testWidgets('shooting loses a life when the target expires', (tester) async {
+  testWidgets('shooting asks for power after the aim is locked', (
+    tester,
+  ) async {
     await tester.pumpWidget(
       const MaterialApp(
         home: TrainingGameScreen(attribute: TrainingAttribute.shooting),
@@ -343,53 +324,76 @@ void main() {
     );
     await _startTraining(tester);
 
-    expect(find.byKey(const Key('shootingTarget')), findsOneWidget);
-    await tester.pump(const Duration(milliseconds: 4500));
+    expect(find.byKey(const Key('shootingPowerBar')), findsNothing);
+    await tester.tap(find.byKey(const Key('shootingSwipeArea')));
     await tester.pump();
-    expect(find.text('SÜRE DOLDU'), findsOneWidget);
-    expect(find.byIcon(Icons.favorite_rounded), findsNWidgets(2));
-    expect(find.byKey(const Key('lifeLossOverlay')), findsOneWidget);
-    expect(find.byKey(const Key('brokenHeartAnimation')), findsOneWidget);
-    expect(find.text('2 CANIN KALDI'), findsOneWidget);
-    expect(find.text('16 sn'), findsOneWidget);
-    expect(find.byKey(const Key('shootingTarget')), findsNothing);
+    expect(find.byKey(const Key('shootingPowerBar')), findsOneWidget);
+    expect(find.text('0/6'), findsOneWidget);
+    expect(find.byIcon(Icons.favorite_rounded), findsNWidgets(3));
+  });
 
-    await tester.pump(const Duration(seconds: 1));
-    expect(find.text('16 sn'), findsOneWidget);
-    expect(find.byKey(const Key('lifeLossOverlay')), findsOneWidget);
-    await tester.pump(const Duration(seconds: 1));
+  testWidgets('shooting loses a life when the shot is too weak', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: TrainingGameScreen(attribute: TrainingAttribute.shooting),
+      ),
+    );
+    await _startTraining(tester);
+
+    await tester.tap(find.byKey(const Key('shootingSwipeArea')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('shootingSwipeArea')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(find.text('ZAYIF ŞUT, KALECİ TUTTU'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pump();
+    expect(find.byIcon(Icons.favorite_rounded), findsNWidgets(2));
+    expect(find.text('2 CANIN KALDI'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
     await tester.pump();
     expect(find.byKey(const Key('lifeLossOverlay')), findsNothing);
-    expect(find.byKey(const Key('shootingTarget')), findsOneWidget);
+    expect(find.byKey(const Key('shootingAim')), findsOneWidget);
   });
 
-  testWidgets('higher shooting stat makes targets expire sooner', (
+  testWidgets('shooting has no time limit', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: TrainingGameScreen(attribute: TrainingAttribute.shooting),
+      ),
+    );
+    await _startTraining(tester);
+    await tester.pump(const Duration(seconds: 30));
+    expect(find.byIcon(Icons.favorite_rounded), findsNWidgets(3));
+    expect(find.byKey(const Key('trainingResult')), findsNothing);
+  });
+
+  testWidgets('higher shooting stat narrows the power sweet spot', (
     tester,
   ) async {
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: TrainingGameScreen(
-          attribute: TrainingAttribute.shooting,
-          currentStat: 40,
+    Future<double> sweetWidth(double stat) async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(
+        MaterialApp(
+          home: TrainingGameScreen(
+            attribute: TrainingAttribute.shooting,
+            currentStat: stat,
+          ),
         ),
-      ),
-    );
-    await _startTraining(tester);
-    await tester.pump(const Duration(milliseconds: 4000));
-    expect(find.byIcon(Icons.favorite_rounded), findsNWidgets(3));
+      );
+      await _startTraining(tester);
+      await tester.tap(find.byKey(const Key('shootingSwipeArea')));
+      await tester.pump();
+      return tester
+          .getSize(find.byKey(const Key('shootingPowerSweetSpot')))
+          .width;
+    }
 
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: TrainingGameScreen(
-          attribute: TrainingAttribute.shooting,
-          currentStat: 90,
-        ),
-      ),
-    );
-    await _startTraining(tester);
-    await tester.pump(const Duration(milliseconds: 4000));
-    expect(find.byIcon(Icons.favorite_rounded), findsNWidgets(2));
+    final easy = await sweetWidth(40);
+    final hard = await sweetWidth(90);
+    expect(hard, lessThan(easy));
   });
 
   testWidgets('passing has no timer and completes after four patterns', (
